@@ -4,9 +4,9 @@ import * as THREE from 'three';
 const S = window.SHARED;
 
 export const QUALITY = {
-  high: { label: 'عالي', pixelRatio: 2, shadows: true, shadowMap: 2048, shadowExtent: 45, terrainSeg: 200, pines: 750, round: 380, rocks: 240, bushes: 320, flowers: 1100, grassClusters: 650, pointLights: true, antialias: true, far: 900 },
-  medium: { label: 'متوسط', pixelRatio: 1.5, shadows: true, shadowMap: 1024, shadowExtent: 35, terrainSeg: 150, pines: 550, round: 280, rocks: 180, bushes: 220, flowers: 700, grassClusters: 380, pointLights: true, antialias: true, far: 700 },
-  low: { label: 'منخفض', pixelRatio: 1, shadows: false, shadowMap: 512, shadowExtent: 30, terrainSeg: 110, pines: 380, round: 180, rocks: 120, bushes: 120, flowers: 300, grassClusters: 0, pointLights: false, antialias: false, far: 550 },
+  high: { label: 'عالي', pixelRatio: 2, shadows: true, shadowMap: 2048, shadowExtent: 50, terrainSeg: 260, pines: 1500, round: 700, rocks: 450, bushes: 550, flowers: 1800, grassClusters: 900, pointLights: true, antialias: true, far: 1400 },
+  medium: { label: 'متوسط', pixelRatio: 1.5, shadows: true, shadowMap: 1024, shadowExtent: 40, terrainSeg: 200, pines: 1000, round: 450, rocks: 300, bushes: 350, flowers: 1000, grassClusters: 450, pointLights: true, antialias: true, far: 1100 },
+  low: { label: 'منخفض', pixelRatio: 1, shadows: false, shadowMap: 512, shadowExtent: 30, terrainSeg: 150, pines: 550, round: 250, rocks: 160, bushes: 160, flowers: 400, grassClusters: 0, pointLights: false, antialias: false, far: 800 },
 };
 
 function rng(seed) {
@@ -33,8 +33,19 @@ class Colliders {
         arr.push(c);
       }
   }
-  circle(x, z, r) { this._add({ t: 0, x, z, r }, x - r, z - r, x + r, z + r); }
-  box(minX, minZ, maxX, maxZ) { this._add({ t: 1, minX, minZ, maxX, maxZ }, minX, minZ, maxX, maxZ); }
+  circle(x, z, r) { const c = { t: 0, x, z, r, off: false }; this._add(c, x - r, z - r, x + r, z + r); return c; }
+  box(minX, minZ, maxX, maxZ) { const c = { t: 1, minX, minZ, maxX, maxZ, off: false }; this._add(c, minX, minZ, maxX, maxZ); return c; }
+  // النقطة دي جوه حاجة صلبة؟ (للرصاص)
+  blocked(x, z) {
+    const arr = this.map.get(this._key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+    if (!arr) return false;
+    for (const c of arr) {
+      if (c.off) continue;
+      if (c.t === 0) { if (Math.hypot(x - c.x, z - c.z) < c.r) return true; }
+      else if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) return true;
+    }
+    return false;
+  }
   resolve(p, radius) {
     const s = this.cell;
     const cx = Math.floor(p.x / s), cz = Math.floor(p.z / s);
@@ -42,6 +53,7 @@ class Colliders {
       const arr = this.map.get(this._key(cx + i, cz + j));
       if (!arr) continue;
       for (const c of arr) {
+        if (c.off) continue;
         if (c.t === 0) {
           const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + radius;
           if (d < m && d > 1e-5) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
@@ -117,7 +129,9 @@ export class World {
     this.buildSky();
     this.buildTerrain();
     this.buildWater();
-    this.buildTown();
+    this.windowMat = new THREE.MeshStandardMaterial({ color: '#23384d', roughness: 0.25, metalness: 0.3, emissive: '#ffbf66', emissiveIntensity: 0 });
+    this.lampMat = new THREE.MeshStandardMaterial({ color: '#fff2c4', emissive: '#ffd27a', emissiveIntensity: 0.2, roughness: 0.4 });
+    this.spray = null;
     this.buildPier();
     this.buildCampfire();
     this.buildNature();
@@ -127,7 +141,7 @@ export class World {
   }
 
   groundHeight(x, z) {
-    let h = S.heightAt(x, z);
+    let h = S.groundAt(x, z);
     for (const p of this.platforms) if (x >= p.minX && x <= p.maxX && z >= p.minZ && z <= p.maxZ) h = Math.max(h, p.top);
     return h;
   }
@@ -197,16 +211,17 @@ export class World {
     const n = S.noise2(x * 0.07, z * 0.07) * 0.5 + 0.5;
     const n2 = S.noise2(x * 0.3 + 7, z * 0.3 - 3) * 0.5 + 0.5;
     out.copy(this._c.grassA).lerp(this._c.grassB, n * 0.8 + n2 * 0.2);
-    if (x < -40 && z < 40) out.lerp(this._c.forest, smoothstep(-40, -70, x) * smoothstep(40, 10, z) * 0.75);
-    if (z > 60) out.lerp(this._c.dry, smoothstep(60, 120, z) * 0.35 * n);
+    if (x < -300) out.lerp(this._c.forest, smoothstep(-300, -360, x) * 0.75);
+    if (z > 330) out.lerp(this._c.dry, smoothstep(330, 420, z) * 0.35 * n);
     if (h < 1.1) out.lerp(this._c.sand, smoothstep(1.1, 0.35, h));
     if (h < -0.3) out.lerp(this._c.wetSand, smoothstep(-0.3, -3, h));
     out.lerp(n2 > 0.5 ? this._c.rock : this._c.rockD, smoothstep(0.32, 0.55, slope));
     if (h > 40) out.lerp(this._c.snow, smoothstep(42, 54, h + n * 6) * (1 - smoothstep(0.75, 0.95, slope)));
     const dist = Math.hypot(x, z);
-    if (dist < 15.5) out.lerp(this._c.plaza, smoothstep(15.5, 14, dist));
+    const m = Math.max(Math.abs(x), Math.abs(z));
+    if (m <= S.CITY.HALF + 6) out.copy(this._c.plaza);
     const road = Math.min(Math.abs(x), Math.abs(z));
-    if (dist < 54 && dist > 12) out.lerp(this._c.path, smoothstep(3.1, 2.3, road) * smoothstep(54, 48, dist));
+    if (m > S.CITY.HALF) out.lerp(this._c.path, smoothstep(3.6, 2.4, road));
     return out;
   }
 
@@ -219,7 +234,11 @@ export class World {
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, S.heightAt(pos.getX(i), pos.getZ(i)));
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const inCity = Math.max(Math.abs(x), Math.abs(z)) < S.CITY.HALF + 4;
+      pos.setY(i, S.heightAt(x, z) - (inCity ? 0.35 : 0));
+    }
     geo.computeVertexNormals();
     const nor = geo.attributes.normal;
     const colors = new Float32Array(pos.count * 3);
@@ -310,157 +329,16 @@ export class World {
     this.scene.add(this.water);
   }
 
-  // ================= المدينة =================
-  buildTown() {
-    const town = new THREE.Group();
-    this.scene.add(town);
-    const R = rng(2024);
-    this.windowMat = new THREE.MeshStandardMaterial({ color: '#23384d', roughness: 0.25, metalness: 0.3, emissive: '#ffbf66', emissiveIntensity: 0 });
-    this.lampMat = new THREE.MeshStandardMaterial({ color: '#fff2c4', emissive: '#ffd27a', emissiveIntensity: 0.2, roughness: 0.4 });
-    const wallColors = ['#f2e3c6', '#e8c8a0', '#d9e4ec', '#f4d6d6', '#e0ecd5', '#f7f0e1', '#d8cbbb', '#c9d8e8'];
-    const roofColors = ['#a63d2f', '#7b4b3a', '#3f5e78', '#5b6b3d', '#8a3b52', '#b5562e'];
-    const stone = new THREE.MeshStandardMaterial({ color: '#9b958a', roughness: 0.9 });
-    const wood = new THREE.MeshStandardMaterial({ color: '#6b4428', roughness: 0.85 });
-    const metal = new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.5, metalness: 0.6 });
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    const roofGeo = new THREE.ConeGeometry(1, 1, 4, 1); roofGeo.rotateY(Math.PI / 4);
-    const put = (geo, m, parent, x, y, z, sx, sy, sz, cast = true) => {
-      const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz);
-      o.castShadow = cast && this.q.shadows; o.receiveShadow = true; parent.add(o); return o;
-    };
-
-    // ---- البيوت ----
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (const [dx, dz] of dirs) {
-      for (const d of [22, 32, 42]) {
-        for (const side of [1, -1]) {
-          if (dz === -1 && d === 22) continue; // مكان السوق
-          const along = d + (R() - 0.5) * 2;
-          const off = side * 10.5;
-          const cx = dx !== 0 ? dx * along : off;
-          const cz = dz !== 0 ? dz * along : off;
-          let rot;
-          if (dx !== 0) rot = side > 0 ? Math.PI : 0; else rot = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-          const w = 6 + R() * 2.5, dp = 5 + R() * 2, wh = 3.2 + R() * 1.4;
-          const g = new THREE.Group();
-          g.position.set(cx, S.heightAt(cx, cz), cz);
-          g.rotation.y = rot;
-          town.add(g);
-          const wallM = new THREE.MeshStandardMaterial({ color: wallColors[Math.floor(R() * wallColors.length)], roughness: 0.92 });
-          const roofM = new THREE.MeshStandardMaterial({ color: roofColors[Math.floor(R() * roofColors.length)], roughness: 0.7, flatShading: true });
-          put(box, stone, g, 0, -0.6, 0, w + 0.5, 1.6, dp + 0.5);
-          put(box, wallM, g, 0, wh / 2 + 0.2, 0, w, wh, dp);
-          const roof = put(roofGeo, roofM, g, 0, wh + 0.2 + 1.2, 0, (w + 1) / Math.SQRT2, 2.4, (dp + 1) / Math.SQRT2);
-          roof.castShadow = this.q.shadows;
-          put(box, wood, g, 0, 1.25, dp / 2 + 0.03, 1.1, 2.1, 0.12);           // الباب
-          put(box, mat('#d4af37'), g, 0.35, 1.2, dp / 2 + 0.1, 0.08, 0.08, 0.06, false);
-          for (const wx of [-w / 2 + 1.2, w / 2 - 1.2]) put(box, this.windowMat, g, wx, wh * 0.6, dp / 2 + 0.03, 1.0, 1.0, 0.08, false);
-          for (const sx of [-1, 1]) put(box, this.windowMat, g, sx * (w / 2 + 0.03), wh * 0.6, 0, 0.08, 1.0, 1.2, false);
-          if (R() > 0.4) put(box, stone, g, w / 4, wh + 2.0, -dp / 5, 0.6, 1.8, 0.6);
-          put(box, wood, g, 0, 2.45, dp / 2 + 0.45, 1.8, 0.1, 0.9);           // مظلة الباب
-          // collider
-          const hw = (rot === 0 || rot === Math.PI) ? w / 2 + 0.25 : dp / 2 + 0.25;
-          const hd = (rot === 0 || rot === Math.PI) ? dp / 2 + 0.25 : w / 2 + 0.25;
-          this.colliders.box(cx - hw, cz - hd, cx + hw, cz + hd);
-        }
-      }
-    }
-
-    // ---- النافورة ----
-    const fy = S.heightAt(0, 0);
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.7, 0.75, 48), stone);
-    basin.position.set(0, fy + 0.37, 0); basin.castShadow = this.q.shadows; basin.receiveShadow = true; town.add(basin);
-    const fwMat = new THREE.MeshStandardMaterial({ color: '#3d9fd4', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.85, emissive: '#0b3550', emissiveIntensity: 0.3 });
-    const fw = new THREE.Mesh(new THREE.CircleGeometry(3.15, 48), fwMat);
-    fw.rotation.x = -Math.PI / 2; fw.position.set(0, fy + 0.68, 0); town.add(fw);
-    put(new THREE.CylinderGeometry(0.35, 0.5, 2.4, 20), stone, town, 0, fy + 1.4, 0, 1, 1, 1);
-    put(new THREE.CylinderGeometry(1.3, 0.5, 0.4, 28), stone, town, 0, fy + 2.6, 0, 1, 1, 1);
-    put(new THREE.SphereGeometry(0.3, 16, 12), mat('#d4af37', 0.3, 0.8), town, 0, fy + 3.0, 0, 1, 1, 1);
-    this.colliders.circle(0, 0, 3.7);
-    // رذاذ النافورة
+  // رذاذ النافورة (المدينة بتحدد مكانها)
+  setFountain(x, y, z) {
     const N = 160;
     const sp = new Float32Array(N * 3);
-    this.spray = { seeds: Array.from({ length: N }, () => [Math.random() * Math.PI * 2, Math.random(), 0.8 + Math.random() * 0.6]), y0: fy + 2.8, attr: null };
+    this.spray = { seeds: Array.from({ length: N }, () => [Math.random() * Math.PI * 2, Math.random(), 0.8 + Math.random() * 0.6]), x, y0: y, z, attr: null };
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
     this.spray.attr = sg.attributes.position;
-    const sprayPts = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#d8f1ff', size: 0.12, transparent: true, opacity: 0.8, depthWrite: false }));
-    sprayPts.frustumCulled = false;
-    town.add(sprayPts);
-
-    // ---- أعمدة النور ----
-    const pole = new THREE.CylinderGeometry(0.06, 0.09, 3.8, 8);
-    const head = new THREE.SphereGeometry(0.22, 14, 10);
-    const lampAt = (x, z) => {
-      const y = S.heightAt(x, z);
-      put(pole, metal, town, x, y + 1.9, z, 1, 1, 1);
-      put(head, this.lampMat, town, x, y + 3.9, z, 1, 1, 1, false);
-      this.colliders.circle(x, z, 0.25);
-      return new THREE.Vector3(x, y + 3.9, z);
-    };
-    const plazaLamps = [];
-    for (let i = 0; i < 8; i++) {
-      const a = Math.PI / 8 + i * Math.PI / 4;
-      plazaLamps.push(lampAt(Math.cos(a) * 14, Math.sin(a) * 14));
-    }
-    for (const [dx, dz] of dirs) for (const d of [18, 28, 38, 50]) {
-      const side = (d / 10) % 2 < 1 ? 3.4 : -3.4;
-      lampAt(dx !== 0 ? dx * d : side, dz !== 0 ? dz * d : side);
-    }
-    if (this.q.pointLights) {
-      for (let i = 0; i < 8; i += 2) {
-        const L = new THREE.PointLight('#ffcf80', 0, 22, 2);
-        L.position.copy(plazaLamps[i]);
-        town.add(L); this.pointLights.push(L);
-      }
-    }
-
-    // ---- السوق ----
-    const stripe = canvasTex(128, 128, (ctx) => {
-      for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#ffffff' : '#d8343f'; ctx.fillRect(i * 16, 0, 16, 128); }
-    });
-    const stripe2 = canvasTex(128, 128, (ctx) => {
-      for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#fff6d8' : '#2f8f6b'; ctx.fillRect(i * 16, 0, 16, 128); }
-    });
-    const crateM = new THREE.MeshStandardMaterial({ color: '#a8783f', roughness: 0.9 });
-    const fruitGeo = new THREE.SphereGeometry(0.11, 10, 8);
-    [[-8.5, -19, stripe], [8.5, -19, stripe2], [-8.5, -25.5, stripe2], [8.5, -25.5, stripe]].forEach(([x, z, tex], idx) => {
-      const g = new THREE.Group(); g.position.set(x, S.heightAt(x, z), z); g.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2; town.add(g);
-      put(box, wood, g, 0, 0.9, 0, 3.2, 0.12, 1.4);
-      put(box, wood, g, 0, 0.45, 0, 3.0, 0.9, 1.2);
-      for (const px of [-1.5, 1.5]) for (const pz of [-0.65, 0.65]) put(box, wood, g, px, 1.3, pz, 0.1, 2.6, 0.1);
-      const can = put(box, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }), g, 0, 2.65, 0, 3.6, 0.12, 1.9);
-      can.rotation.x = 0.12;
-      const fruitColors = ['#e74c3c', '#f39c12', '#f1c40f', '#27ae60', '#8e44ad'];
-      for (let k = 0; k < 14; k++) put(fruitGeo, mat(fruitColors[(k + idx) % 5], 0.5), g, -1.3 + (k % 7) * 0.42, 1.04, -0.25 + Math.floor(k / 7) * 0.4, 1, 1, 1, false);
-      put(box, crateM, g, 2.1, 0.35, 0.5, 0.7, 0.7, 0.7);
-      put(box, crateM, g, 2.15, 1.0, 0.45, 0.55, 0.55, 0.55);
-      this.colliders.circle(x, z, 1.9);
-    });
-
-    // ---- كراسي حوالين الساحة ----
-    for (let i = 0; i < 4; i++) {
-      const a = Math.PI / 4 + i * Math.PI / 2;
-      const x = Math.cos(a) * 9.5, z = Math.sin(a) * 9.5;
-      const g = new THREE.Group(); g.position.set(x, S.heightAt(x, z), z); g.rotation.y = -a - Math.PI / 2; town.add(g);
-      put(box, wood, g, 0, 0.48, 0, 2.2, 0.1, 0.55);
-      put(box, wood, g, 0, 0.85, -0.25, 2.2, 0.55, 0.08);
-      for (const lx of [-0.95, 0.95]) put(box, metal, g, lx, 0.24, 0, 0.08, 0.48, 0.5);
-      this.colliders.circle(x, z, 1.0);
-    }
-
-    // ---- يافطة الترحيب ----
-    const sign = canvasTex(512, 256, (ctx, w, h) => {
-      ctx.fillStyle = '#5a3a22'; ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, w - 20, h - 20);
-      ctx.fillStyle = '#fff3d6'; ctx.textAlign = 'center'; ctx.direction = 'rtl';
-      ctx.font = 'bold 70px Tahoma, Arial'; ctx.fillText('أهلاً بيك في دنيا', w / 2, 115);
-      ctx.font = 'bold 40px Tahoma, Arial'; ctx.fillStyle = '#ffd34d'; ctx.fillText('ساحة المدينة', w / 2, 195);
-    });
-    const sg2 = new THREE.Group(); sg2.position.set(5, S.heightAt(5, 20), 20); sg2.rotation.y = -0.3; town.add(sg2);
-    put(box, wood, sg2, -1.4, 1.2, 0, 0.15, 2.4, 0.15); put(box, wood, sg2, 1.4, 1.2, 0, 0.15, 2.4, 0.15);
-    const board = put(box, new THREE.MeshStandardMaterial({ map: sign, roughness: 0.8 }), sg2, 0, 2.2, 0.05, 3.2, 1.6, 0.1);
-    board.material.side = THREE.FrontSide;
-    this.colliders.circle(5, 20, 1.4);
+    const pts = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#d8f1ff', size: 0.12, transparent: true, opacity: 0.8, depthWrite: false }));
+    pts.frustumCulled = false;
+    this.scene.add(pts);
   }
 
   buildPier() {
@@ -487,7 +365,7 @@ export class World {
   }
 
   buildCampfire() {
-    const x = -88, z = 6, y = S.heightAt(x, z);
+    const x = -430, z = 60, y = S.heightAt(x, z);
     this.exclusions.push({ x, z, r: 10 });
     const g = new THREE.Group(); g.position.set(x, y, z); this.scene.add(g);
     const stoneM = new THREE.MeshStandardMaterial({ color: '#77736b', roughness: 0.95, flatShading: true });
@@ -521,7 +399,8 @@ export class World {
   spotOk(x, z, maxSlope, minH = 0.9, maxH = 60) {
     const h = S.heightAt(x, z);
     if (h < minH || h > maxH) return null;
-    if (Math.hypot(x, z) < S.TOWN_RADIUS + 6) return null;
+    if (Math.max(Math.abs(x), Math.abs(z)) < S.CITY.HALF + 14) return null;
+    if (Math.min(Math.abs(x), Math.abs(z)) < 4) return null;
     for (const e of this.exclusions) if (Math.hypot(x - e.x, z - e.z) < e.r) return null;
     const sl = Math.hypot(S.heightAt(x + 1, z) - S.heightAt(x - 1, z), S.heightAt(x, z + 1) - S.heightAt(x, z - 1)) / 2;
     if (sl > maxSlope) return null;
@@ -543,10 +422,10 @@ export class World {
     const pines = [];
     for (let tries = 0; pines.length < this.q.pines && tries < this.q.pines * 12; tries++) {
       const x = (R() * 2 - 1) * H, z = (R() * 2 - 1) * H;
-      const forest = x < -40 && z < 40;
-      const mountain = Math.hypot(x, z) > 110;
-      if (R() > (forest ? 1 : mountain ? 0.6 : 0.12)) continue;
-      const h = this.spotOk(x, z, 0.9, 1.0, 46);
+      const forest = x < -330;
+      const mountain = Math.max(Math.abs(x), Math.abs(z)) > 450;
+      if (R() > (forest ? 1 : mountain ? 0.55 : 0.18)) continue;
+      const h = this.spotOk(x, z, 0.9, 1.0, 75);
       if (h === null) continue;
       pines.push([x, h - 0.1, z, 0.75 + R() * 0.8, R() * Math.PI * 2]);
     }
@@ -569,7 +448,7 @@ export class World {
     const rounds = [];
     for (let tries = 0; rounds.length < this.q.round && tries < this.q.round * 12; tries++) {
       const x = (R() * 2 - 1) * H, z = (R() * 2 - 1) * H;
-      if (x < -40 && z < 40 && R() > 0.15) continue;
+      if (x < -330 && R() > 0.15) continue;
       const h = this.spotOk(x, z, 0.6, 1.0, 30);
       if (h === null) continue;
       rounds.push([x, h - 0.1, z, 0.75 + R() * 0.6, R() * Math.PI * 2]);
@@ -660,7 +539,7 @@ export class World {
       const grass = new THREE.InstancedMesh(blade, grassMat, total);
       let gc = 0;
       for (let c = 0; c < this.q.grassClusters * 3 && gc < total; c++) {
-        const ang = R() * Math.PI * 2, rad = 40 + R() * 120;
+        const ang = R() * Math.PI * 2, rad = 320 + R() * 240;
         const cx0 = Math.cos(ang) * rad, cz0 = Math.sin(ang) * rad;
         if (this.spotOk(cx0, cz0, 0.5, 1.0, 25) === null) continue;
         for (let k = 0; k < 12 && gc < total; k++) {
@@ -686,7 +565,7 @@ export class World {
     const dummy = new THREE.Object3D();
     let i = 0;
     for (let c = 0; c < 34; c++) {
-      const a = R() * Math.PI * 2, r = 80 + R() * 300, y = 110 + R() * 50;
+      const a = R() * Math.PI * 2, r = 120 + R() * 650, y = 150 + R() * 60;
       const cx = Math.cos(a) * r, cz = Math.sin(a) * r, base = 7 + R() * 8;
       for (let k = 0; k < 5; k++) {
         dummy.position.set(cx + (k - 2) * base * 0.9 + (R() - 0.5) * 4, y + (R() - 0.3) * base * 0.4, cz + (R() - 0.5) * base);
@@ -823,13 +702,15 @@ export class World {
 
     // رذاذ النافورة
     const sp = this.spray;
+    if (sp) {
     for (let i = 0; i < sp.seeds.length; i++) {
       const [a, ph, sv] = sp.seeds[i];
       const t = (this.time * 0.6 + ph) % 1;
       const r = t * 1.6 * sv;
-      sp.attr.setXYZ(i, Math.cos(a) * r, sp.y0 + t * 1.8 * sv - t * t * 3.2, Math.sin(a) * r);
+      sp.attr.setXYZ(i, sp.x + Math.cos(a) * r, sp.y0 + t * 1.8 * sv - t * t * 3.2, sp.z + Math.sin(a) * r);
     }
     sp.attr.needsUpdate = true;
+    }
 
     // اليراعات بالليل
     this.fireflies.material.opacity = Math.max(0, n - 0.3) * 1.4;
@@ -838,7 +719,7 @@ export class World {
       const pa = this.fireflies.geometry.attributes.position;
       this.ffSeeds.forEach(([x, y, z, ph], i) => {
         const wx = focus.x + x + Math.sin(this.time * 0.3 + ph) * 3, wz = focus.z + z + Math.cos(this.time * 0.25 + ph) * 3;
-        pa.setXYZ(i, wx, S.heightAt(wx, wz) + y + Math.sin(this.time + ph) * 0.4, wz);
+        pa.setXYZ(i, wx, S.groundAt(wx, wz) + y + Math.sin(this.time + ph) * 0.4, wz);
       });
       pa.needsUpdate = true;
     }

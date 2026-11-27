@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0b1020">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>دنيا RP - عالم مفتوح أونلاين</title>
+  <title>دنيا RP - مدينة أونلاين</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
   <script src="config.js"></script>
@@ -18,9 +18,9 @@
   <!-- شاشة التحميل -->
   <div id="loading" class="screen show">
     <div class="logo">دنيا <span>RP</span></div>
-    <div class="tagline">عالم مفتوح • أونلاين • رول بلاي</div>
+    <div class="tagline">مدينة مفتوحة • أونلاين • رول بلاي</div>
     <div class="spinner"></div>
-    <div id="loadingText">بيحمّل العالم...</div>
+    <div id="loadingText">بيحمّل المدينة...</div>
     <button id="retryBtn" class="btn primary hidden">حاول تاني</button>
   </div>
 
@@ -33,13 +33,11 @@
         <button type="button" data-tab="registerForm">حساب جديد</button>
         <button type="button" data-tab="forgotForm">نسيت الباسورد</button>
       </div>
-
       <form id="loginForm" class="tab-panel active" autocomplete="on">
         <label>اليوزر<input name="username" autocomplete="username" maxlength="16" required dir="ltr" spellcheck="false" autocapitalize="off"></label>
         <label>الباسورد<input name="password" type="password" autocomplete="current-password" maxlength="64" required dir="ltr"></label>
         <button class="btn primary" type="submit">دخول ▶</button>
       </form>
-
       <form id="registerForm" class="tab-panel">
         <label>اليوزر <small>3-16 حرف إنجليزي أو أرقام أو _</small><input name="username" autocomplete="username" maxlength="16" required dir="ltr" spellcheck="false" autocapitalize="off" pattern="[A-Za-z0-9_]{3,16}"></label>
         <div class="row2">
@@ -50,7 +48,6 @@
         <div class="hint">⚠️ احفظ كود الاسترجاع كويس! هو الطريقة الوحيدة إنك ترجّع حسابك لو نسيت الباسورد.</div>
         <button class="btn primary" type="submit">اعمل الحساب ✨</button>
       </form>
-
       <form id="forgotForm" class="tab-panel">
         <label>اليوزر<input name="username" autocomplete="username" maxlength="16" required dir="ltr" spellcheck="false" autocapitalize="off"></label>
         <label>كود الاسترجاع <small>الـ 6 أرقام اللي كتبتهم وانت بتعمل الحساب</small><input name="recovery" class="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required dir="ltr" autocomplete="off"></label>
@@ -64,19 +61,21 @@
     </div>
   </div>
 
-  <!-- إنشاء الشخصية -->
+  <!-- إنشاء الشخصية / محل اللبس -->
   <div id="creator" class="screen">
     <div class="creator-panel glass">
       <div class="creator-head">
-        <h2>اعمل شخصيتك</h2>
+        <h2 id="creatorTitle">اعمل شخصيتك</h2>
+        <span id="creatorMoney" class="money-chip hidden"></span>
         <button id="randomChar" class="chip" type="button">🎲 عشوائي</button>
       </div>
       <div class="creator-scroll" id="creatorOptions">
-        <label class="name-label">اسم الشخصية<input id="charName" maxlength="16" placeholder="مثلاً: أحمد_الجامد"></label>
+        <label class="name-label" id="nameLabel">اسم الشخصية<input id="charName" maxlength="16" placeholder="مثلاً: أحمد_الجامد"></label>
       </div>
+      <div id="buyBar" class="buy-bar hidden"><span id="buyText"></span><button id="buyBtn" class="btn primary small" type="button">اشتري</button></div>
       <div class="creator-actions">
         <button id="cancelChar" class="btn ghost hidden" type="button">رجوع</button>
-        <button id="saveChar" class="btn primary" type="button">يلا ندخل العالم 🌍</button>
+        <button id="saveChar" class="btn primary" type="button">يلا ندخل المدينة 🏙️</button>
       </div>
       <div id="charMsg" class="msg"></div>
     </div>
@@ -87,18 +86,30 @@
   <div id="hud" class="hidden">
     <div id="playerCard" class="glass">
       <div class="pc-top"><span id="hudLevel" class="lv">Lv 1</span><span id="hudName" class="pc-name"></span></div>
-      <div class="pc-sub" id="hudRole"></div>
+      <div class="pc-sub"><span id="hudRole"></span><span id="hudMoney" class="money">$0</span></div>
       <div class="xpbar"><div id="xpFill"></div><span id="xpText"></span></div>
+      <div class="stat-bars">
+        <div class="sbar hp" title="الصحة"><i>❤️</i><div><b id="hpFill"></b></div></div>
+        <div class="sbar food" title="الجوع"><i>🍔</i><div><b id="foodFill"></b></div></div>
+        <div class="sbar water" title="العطش"><i>💧</i><div><b id="waterFill"></b></div></div>
+      </div>
     </div>
     <div id="topButtons">
       <button id="btnMenu" class="icon-btn" type="button" title="القائمة">⚙️</button>
       <button id="btnPlayers" class="icon-btn" type="button" title="اللاعيبة">👥 <span id="onlineCount">1</span></button>
+      <button id="btnAdmin" class="icon-btn admin hidden" type="button" title="لوحة الأدمن">👑</button>
     </div>
     <div id="mapWrap" class="glass">
       <canvas id="minimap" width="300" height="300"></canvas>
       <div id="zoneName"></div>
     </div>
     <div id="timeBadge" class="glass"></div>
+    <div id="alerts"></div>
+
+    <div id="badges"></div>
+    <div id="gps" class="glass hidden"><span id="gpsArrow">⬆</span><span id="gpsText"></span><button id="gpsClose" type="button">✕</button></div>
+    <div id="crosshair" class="hidden">+</div>
+    <div id="vehHud" class="glass hidden"><span id="vehSpeed">0</span> كم/س <span id="vehFuel">⛽ 100%</span></div>
 
     <div id="chatBox">
       <div id="chatTabs">
@@ -116,20 +127,34 @@
     </div>
 
     <div id="joystick"><div id="knob"></div></div>
+    <div id="ctxActions"></div>
+    <div id="progress" class="hidden"><div id="progressLabel"></div><div class="pbar"><b id="progressFill"></b></div></div>
     <div id="actionButtons">
       <button id="btnChat" class="round-btn" type="button">💬</button>
       <button id="btnEmote" class="round-btn" type="button">😀</button>
+      <button id="btnInv" class="round-btn" type="button">🎒</button>
       <button id="btnRun" class="round-btn" type="button">🏃</button>
+      <button id="btnWeapon" class="round-btn" type="button">✊</button>
       <button id="btnJump" class="round-btn big" type="button">⤊</button>
     </div>
     <div id="emoteWheel" class="hidden glass"></div>
     <div id="toasts"></div>
     <div id="zoneToast"></div>
+    <div id="announce" class="hidden"></div>
     <div id="levelUp" class="hidden"></div>
-    <div id="keysHint" class="glass">WASD حركة • Shift جري • Space نط • Enter شات • 1-6 إيموت • اسحب بالماوس للكاميرا</div>
+    <div id="downOverlay" class="hidden"><div class="big">🩸 انت مصاب!</div><div id="downText"></div></div>
+    <div id="keysHint" class="glass">WASD حركة • Shift جري • Space نط/فرامل • E تفاعل • F ضرب نار • Q سلاح • I الشنطة • M الخريطة • Enter شات</div>
   </div>
 
-  <!-- القائمة -->
+  <!-- مودال عام (محلات، شنطة، خريطة، أدمن...) -->
+  <div id="gModal" class="modal hidden">
+    <div class="modal-card glass wide">
+      <div class="modal-head"><h3 id="gTitle"></h3><span id="gMoney" class="money-chip"></span><button class="icon-btn close-modal" type="button">✕</button></div>
+      <div id="gTabs" class="chips"></div>
+      <div id="gBody"></div>
+    </div>
+  </div>
+
   <div id="menuModal" class="modal hidden">
     <div class="modal-card glass">
       <h3>القائمة</h3>
@@ -144,6 +169,7 @@
       </div>
       <div class="menu-buttons">
         <button id="btnEditChar" class="btn" type="button">👕 تعديل الشخصية</button>
+        <button id="btnSound" class="btn" type="button">🔊 الصوت: شغال</button>
         <button id="btnFullscreen" class="btn" type="button">⛶ ملء الشاشة</button>
         <button id="btnLogout" class="btn danger" type="button">🚪 تسجيل خروج</button>
         <button class="btn ghost close-modal" type="button">رجوع للعبة</button>

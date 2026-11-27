@@ -17,6 +17,8 @@ function normAccount(row) {
     charNameLower: row.char_name_lower || null,
     xp: Number(row.xp || 0),
     pos: row.pos || null,
+    game: row.game || null,
+    houseIndex: row.house_index === null || row.house_index === undefined ? null : Number(row.house_index),
     createdAt: row.created_at,
   };
 }
@@ -50,6 +52,8 @@ class PgStore {
         expires_at TIMESTAMPTZ NOT NULL
       );
       CREATE INDEX IF NOT EXISTS sessions_account_idx ON sessions(account_id);
+      ALTER TABLE accounts ADD COLUMN IF NOT EXISTS game JSONB;
+      ALTER TABLE accounts ADD COLUMN IF NOT EXISTS house_index INTEGER UNIQUE;
     `);
     await this.pool.query('DELETE FROM sessions WHERE expires_at < NOW()');
   }
@@ -88,8 +92,39 @@ class PgStore {
       throw e;
     }
   }
-  async updateProgress(id, xp, pos) {
-    await this.pool.query('UPDATE accounts SET xp=$1, pos=$2 WHERE id=$3', [xp, pos, id]);
+  async updateProgress(id, xp, pos, game) {
+    await this.pool.query('UPDATE accounts SET xp=$1, pos=$2, game=$3 WHERE id=$4', [xp, pos, game, id]);
+  }
+  async updateGame(id, game) {
+    await this.pool.query('UPDATE accounts SET game=$1 WHERE id=$2', [game, id]);
+  }
+  async assignHouse(id, total) {
+    const cur = await this.pool.query('SELECT house_index FROM accounts WHERE id=$1', [id]);
+    if (cur.rows[0] && cur.rows[0].house_index !== null) return Number(cur.rows[0].house_index);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const used = await this.pool.query('SELECT house_index FROM accounts WHERE house_index IS NOT NULL');
+      const set = new Set(used.rows.map(r => Number(r.house_index)));
+      let idx = -1;
+      for (let i = 0; i < total; i++) if (!set.has(i)) { idx = i; break; }
+      if (idx < 0) return null;
+      try {
+        await this.pool.query('UPDATE accounts SET house_index=$1 WHERE id=$2', [idx, id]);
+        return idx;
+      } catch (e) { if (e.code !== '23505') throw e; }
+    }
+    return null;
+  }
+  async listHouseOwners() {
+    const r = await this.pool.query("SELECT id, house_index, char_data->>'name' AS name FROM accounts WHERE house_index IS NOT NULL");
+    return r.rows.map(x => ({ id: Number(x.id), index: Number(x.house_index), name: x.name || '' }));
+  }
+  async getAccountByHouse(idx) {
+    const r = await this.pool.query('SELECT * FROM accounts WHERE house_index=$1', [idx]);
+    return normAccount(r.rows[0]);
+  }
+  async listAccountNames() {
+    const r = await this.pool.query("SELECT id, username, char_data->>'name' AS name FROM accounts");
+    return r.rows.map(x => ({ id: Number(x.id), username: x.username, name: x.name || '' }));
   }
   async createSession(tokenHash, accountId, expiresAt) {
     await this.pool.query('INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1,$2,$3)', [tokenHash, accountId, new Date(expiresAt)]);
@@ -159,8 +194,27 @@ class FileStore {
     const a = this._find(x => x.id === id); if (a) { a.char_data = character; a.char_name_lower = charNameLower; this._save(); }
     return true;
   }
-  async updateProgress(id, xp, pos) {
-    const a = this._find(x => x.id === id); if (a) { a.xp = xp; a.pos = pos; this._save(); }
+  async updateProgress(id, xp, pos, game) {
+    const a = this._find(x => x.id === id); if (a) { a.xp = xp; a.pos = pos; a.game = game; this._save(); }
+  }
+  async updateGame(id, game) {
+    const a = this._find(x => x.id === id); if (a) { a.game = game; this._save(); }
+  }
+  async assignHouse(id, total) {
+    const a = this._find(x => x.id === id);
+    if (!a) return null;
+    if (a.house_index !== null && a.house_index !== undefined) return a.house_index;
+    const set = new Set(this.data.accounts.filter(x => x.house_index !== null && x.house_index !== undefined).map(x => x.house_index));
+    for (let i = 0; i < total; i++) if (!set.has(i)) { a.house_index = i; this._save(); return i; }
+    return null;
+  }
+  async listHouseOwners() {
+    return this.data.accounts.filter(x => x.house_index !== null && x.house_index !== undefined)
+      .map(x => ({ id: x.id, index: x.house_index, name: (x.char_data && x.char_data.name) || '' }));
+  }
+  async getAccountByHouse(idx) { return normAccount(this._find(a => a.house_index === idx)); }
+  async listAccountNames() {
+    return this.data.accounts.map(x => ({ id: x.id, username: x.username, name: (x.char_data && x.char_data.name) || '' }));
   }
   async createSession(tokenHash, accountId, expiresAt) {
     this.data.sessions.push({ token_hash: tokenHash, account_id: accountId, expires_at: expiresAt }); this._save();

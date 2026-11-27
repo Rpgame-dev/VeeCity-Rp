@@ -6,9 +6,10 @@
   "private": true,
   "scripts": {
     "start": "node server/index.js",
-    "test": "node test/server.test.js",
+    "test": "node test/systems.test.js",
     "build:web": "node scripts/build-web.js",
-    "android:prepare": "npm i --no-save @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7 && node scripts/build-web.js && npx cap add android && node scripts/patch-android.js && npx cap sync android"
+    "android:prepare": "npm i --no-save @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7 && node scripts/build-web.js && npx cap add android && node scripts/patch-android.js && npx cap sync android",
+    "test:online": "node test/server.test.js"
   },
   "engines": {
     "node": ">=20"

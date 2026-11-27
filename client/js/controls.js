@@ -11,6 +11,7 @@ export class Controls {
     this.keys = new Set();
     this.jumpPressed = false;
     this.runToggle = false;
+    this.brakeHeld = false;
     this.enabled = true;
     this.joy = null;                  // { id, cx, cy }
     this.looks = new Map();           // pointerId -> {x,y}
