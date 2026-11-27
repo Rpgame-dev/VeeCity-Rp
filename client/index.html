@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>دنيا RP - عالم مفتوح أونلاين</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="config.js"></script>
+  <script src="js/shared.js"></script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- شاشة التحميل -->
+  <div id="loading" class="screen show">
+    <div class="logo">دنيا <span>RP</span></div>
+    <div class="tagline">عالم مفتوح • أونلاين • رول بلاي</div>
+    <div class="spinner"></div>
+    <div id="loadingText">بيحمّل العالم...</div>
+    <button id="retryBtn" class="btn primary hidden">حاول تاني</button>
+  </div>
+
+  <!-- تسجيل الدخول / حساب جديد / نسيت الباسورد -->
+  <div id="auth" class="screen">
+    <div class="card glass">
+      <div class="logo small">دنيا <span>RP</span></div>
+      <div class="tabs">
+        <button type="button" data-tab="loginForm" class="active">دخول</button>
+        <button type="button" data-tab="registerForm">حساب جديد</button>
+        <button type="button" data-tab="forgotForm">نسيت الباسورد</button>
+      </div>
+
+      <form id="loginForm" class="tab-panel active" autocomplete="on">
+        <label>اليوزر<input name="username" autocomplete="username" maxlength="16" required dir="ltr" spellcheck="false" autocapitalize="off"></label>
+        <label>الباسورد<input name="password" type="password" autocomplete="current-password" maxlength="64" required dir="ltr"></label>
+        <button class="btn primary" type="submit">دخول ▶</button>
+      </form>
+
+      <form id="registerForm" class="tab-panel">
+        <label>اليوزر <small>3-16 حرف إنجليزي أو أرقام أو _</small><input name="username" autocomplete="username" maxlength="16" required dir="ltr" spellcheck="false" autocapitalize="off" pattern="[A-Za-z0-9_]{3,16}"></label>
+        <div class="row2">
+          <label>الباسورد<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="64" required dir="ltr"></label>
+          <label>تأكيد الباسورد<input name="password2" type="password" autocomplete="new-password" minlength="6" maxlength="64" required dir="ltr"></label>
+        </div>
+        <label>كود الاسترجاع <small>6 أرقام</small><input name="recovery" class="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required dir="ltr" autocomplete="off"></label>
+        <div class="hint">⚠️ احفظ كود الاسترجاع كويس! هو الطريقة الوحيدة إنك ترجّع حسابك لو نسيت الباسورد.</div>
+        <button class="btn primary" type="submit">اعمل الحساب ✨</button>
+      </form>
+
+      <form id="forgotForm" class="tab-panel">
+        <label>اليوزر<input name="username" autocomplete="username" maxlength="16" required dir="ltr" spellcheck="false" autocapitalize="off"></label>
+        <label>كود الاسترجاع <small>الـ 6 أرقام اللي كتبتهم وانت بتعمل الحساب</small><input name="recovery" class="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required dir="ltr" autocomplete="off"></label>
+        <div class="row2">
+          <label>الباسورد الجديد<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="64" required dir="ltr"></label>
+          <label>تأكيد الباسورد<input name="password2" type="password" autocomplete="new-password" minlength="6" maxlength="64" required dir="ltr"></label>
+        </div>
+        <button class="btn primary" type="submit">غيّر الباسورد 🔑</button>
+      </form>
+      <div id="authMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- إنشاء الشخصية -->
+  <div id="creator" class="screen">
+    <div class="creator-panel glass">
+      <div class="creator-head">
+        <h2>اعمل شخصيتك</h2>
+        <button id="randomChar" class="chip" type="button">🎲 عشوائي</button>
+      </div>
+      <div class="creator-scroll" id="creatorOptions">
+        <label class="name-label">اسم الشخصية<input id="charName" maxlength="16" placeholder="مثلاً: أحمد_الجامد"></label>
+      </div>
+      <div class="creator-actions">
+        <button id="cancelChar" class="btn ghost hidden" type="button">رجوع</button>
+        <button id="saveChar" class="btn primary" type="button">يلا ندخل العالم 🌍</button>
+      </div>
+      <div id="charMsg" class="msg"></div>
+    </div>
+    <div class="rotate-hint">👆 اسحب عشان تلف الشخصية</div>
+  </div>
+
+  <!-- واجهة اللعب -->
+  <div id="hud" class="hidden">
+    <div id="playerCard" class="glass">
+      <div class="pc-top"><span id="hudLevel" class="lv">Lv 1</span><span id="hudName" class="pc-name"></span></div>
+      <div class="pc-sub" id="hudRole"></div>
+      <div class="xpbar"><div id="xpFill"></div><span id="xpText"></span></div>
+    </div>
+    <div id="topButtons">
+      <button id="btnMenu" class="icon-btn" type="button" title="القائمة">⚙️</button>
+      <button id="btnPlayers" class="icon-btn" type="button" title="اللاعيبة">👥 <span id="onlineCount">1</span></button>
+    </div>
+    <div id="mapWrap" class="glass">
+      <canvas id="minimap" width="300" height="300"></canvas>
+      <div id="zoneName"></div>
+    </div>
+    <div id="timeBadge" class="glass"></div>
+
+    <div id="chatBox">
+      <div id="chatTabs">
+        <button type="button" data-ch="all" class="active">الكل</button>
+        <button type="button" data-ch="local">قريب</button>
+        <button type="button" data-ch="global">عام</button>
+      </div>
+      <div id="chatLog"></div>
+    </div>
+    <div id="chatInputBar" class="hidden glass">
+      <button id="chatChannel" class="chip" type="button">📍 قريب</button>
+      <input id="chatInput" maxlength="200" autocomplete="off" placeholder="اكتب رسالة... (اكتب /me قبل الكلام عشان تعمل أكشن)">
+      <button id="chatSend" class="btn primary small" type="button">ابعت</button>
+      <button id="chatClose" class="icon-btn" type="button">✕</button>
+    </div>
+
+    <div id="joystick"><div id="knob"></div></div>
+    <div id="actionButtons">
+      <button id="btnChat" class="round-btn" type="button">💬</button>
+      <button id="btnEmote" class="round-btn" type="button">😀</button>
+      <button id="btnRun" class="round-btn" type="button">🏃</button>
+      <button id="btnJump" class="round-btn big" type="button">⤊</button>
+    </div>
+    <div id="emoteWheel" class="hidden glass"></div>
+    <div id="toasts"></div>
+    <div id="zoneToast"></div>
+    <div id="levelUp" class="hidden"></div>
+    <div id="keysHint" class="glass">WASD حركة • Shift جري • Space نط • Enter شات • 1-6 إيموت • اسحب بالماوس للكاميرا</div>
+  </div>
+
+  <!-- القائمة -->
+  <div id="menuModal" class="modal hidden">
+    <div class="modal-card glass">
+      <h3>القائمة</h3>
+      <div class="menu-section">
+        <div class="menu-title">جودة الجرافيك</div>
+        <div id="qualityBtns" class="chips"></div>
+        <small class="muted">تغيير الجودة بيعيد تحميل اللعبة</small>
+      </div>
+      <div class="menu-section">
+        <div class="menu-title">حساسية الكاميرا</div>
+        <input id="sensRange" type="range" min="2" max="12" step="0.5" value="5.5">
+      </div>
+      <div class="menu-buttons">
+        <button id="btnEditChar" class="btn" type="button">👕 تعديل الشخصية</button>
+        <button id="btnFullscreen" class="btn" type="button">⛶ ملء الشاشة</button>
+        <button id="btnLogout" class="btn danger" type="button">🚪 تسجيل خروج</button>
+        <button class="btn ghost close-modal" type="button">رجوع للعبة</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="playersModal" class="modal hidden">
+    <div class="modal-card glass">
+      <h3>اللاعيبة أونلاين</h3>
+      <div id="playersList"></div>
+      <button class="btn ghost close-modal" type="button">قفل</button>
+    </div>
+  </div>
+
+  <div id="overlay" class="screen">
+    <div class="card glass center">
+      <div class="spinner" id="overlaySpinner"></div>
+      <div id="overlayText">انقطع الاتصال... بنحاول نرجع</div>
+      <button id="overlayBtn" class="btn primary hidden" type="button">ادخل تاني</button>
+    </div>
+  </div>
+
+  <noscript>لازم تفعّل JavaScript عشان تلعب</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

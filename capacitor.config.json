@@ -1,0 +1,12 @@
+{
+  "appId": "com.dunya.rp",
+  "appName": "Dunya RP",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0b1020",
+    "allowMixedContent": false
+  }
+}

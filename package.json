@@ -1,0 +1,21 @@
+{
+  "name": "dunya-rp",
+  "version": "1.0.0",
+  "description": "Dunya RP - لعبة عالم مفتوح أونلاين 3D (Roleplay) للأندرويد",
+  "main": "server/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node test/server.test.js",
+    "build:web": "node scripts/build-web.js",
+    "android:prepare": "npm i --no-save @capacitor/cli@7 @capacitor/core@7 @capacitor/android@7 && node scripts/build-web.js && npx cap add android && node scripts/patch-android.js && npx cap sync android"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.13.1",
+    "three": "0.170.0",
+    "ws": "^8.18.0"
+  }
+}
