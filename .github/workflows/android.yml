@@ -32,7 +32,7 @@ jobs:
 
       - name: Build web files
         env:
-          SERVER_URL: ${{ vars.SERVER_URL || secrets.SERVER_URL }}
+                    SERVER_URL: https://veecity-rp-production.up.railway.app
         run: node scripts/build-web.js
 
       - name: Create Android project
