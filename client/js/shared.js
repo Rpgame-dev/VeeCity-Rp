@@ -13,7 +13,7 @@
     hair: [
       { id: 'short', label: 'قصير' }, { id: 'long', label: 'طويل' }, { id: 'ponytail', label: 'ديل حصان' },
       { id: 'spiky', label: 'سبايكي' }, { id: 'afro', label: 'أفرو' }, { id: 'bun', label: 'كعكة' },
-      { id: 'mohawk', label: 'موهوك' }, { id: 'bald', label: 'أصلع' },
+      { id: 'mohawk', label: 'موهوك' }, { id: 'bob', label: 'بوب' }, { id: 'bald', label: 'أصلع' },
     ],
     role: [
       { id: 'citizen', label: 'مواطن' }, { id: 'police', label: 'شرطي' }, { id: 'doctor', label: 'مسعف' },
@@ -87,6 +87,18 @@
     chain: { slot: 'extra', label: 'سلسلة دهب', price: 2000 },
     handbag: { slot: 'extra', label: 'شنطة إيد', price: 700, female: true },
   };
+  // إطلالات جاهزة (زي صور التصميم): بتتلبس ببلاش وقت إنشاء الشخصية أول مرة
+  const LOOKS = [
+    { id: 'green_hoodie', label: 'هودي أخضر', body: 'male', hair: 'short', hairColor: '#1b1410', top: 'hoodie', topColor: '#2f9e44', bottom: 'jeans', bottomColor: '#2b3a55', shoes: 'sneakers', shoesColor: '#2a2b2f', hat: 'nohat', glasses: 'noglasses', extra: 'noextra' },
+    { id: 'biker', label: 'جاكيت جلد', body: 'male', hair: 'short', hairColor: '#1b1410', top: 'leather', topColor: '#151515', bottom: 'pants', bottomColor: '#1c1c1e', shoes: 'sneakers', shoesColor: '#2a2b2f', hat: 'nohat', glasses: 'noglasses', extra: 'noextra' },
+    { id: 'red_hoodie', label: 'هودي أحمر', body: 'female', hair: 'bob', hairColor: '#141416', top: 'hoodie', topColor: '#d32f2f', bottom: 'skinny', bottomColor: '#2c4a80', shoes: 'sneakers', shoesColor: '#2a2b2f', hat: 'nohat', glasses: 'noglasses', extra: 'noextra' },
+    { id: 'varsity_cargo', label: 'فارسيتي وكارجو', body: 'female', hair: 'bob', hairColor: '#141416', top: 'varsity', topColor: '#151515', bottom: 'cargo', bottomColor: '#2b2b26', shoes: 'sneakers', shoesColor: '#2a2b2f', hat: 'nohat', glasses: 'noglasses', extra: 'noextra' },
+    { id: 'denim_look', label: 'جاكيت جينز', body: 'male', hair: 'short', hairColor: '#1b1410', top: 'denim', topColor: '#4a78b5', bottom: 'pants', bottomColor: '#1c1c1e', shoes: 'sneakers', shoesColor: '#2a2b2f', hat: 'cap', hatColor: '#26307a', glasses: 'sunglasses', extra: 'noextra' },
+    { id: 'camo_look', label: 'جاكيت مموه', body: 'male', hair: 'short', hairColor: '#1b1410', top: 'camo', topColor: '#6b6b3a', bottom: 'cargo', bottomColor: '#2b2b26', shoes: 'sneakers', shoesColor: '#2a2b2f', hat: 'nohat', glasses: 'noglasses', extra: 'noextra' },
+  ];
+  const STARTER_ITEMS = [];
+  for (const l of LOOKS) for (const k of ['top', 'bottom', 'shoes', 'hat', 'glasses', 'extra']) if (l[k] && !STARTER_ITEMS.includes(l[k])) STARTER_ITEMS.push(l[k]);
+
   const SLOTS = [
     { id: 'top', label: 'اللبس الفوقاني', color: 'topColor' },
     { id: 'bottom', label: 'اللبس التحتاني', color: 'bottomColor' },
@@ -419,7 +431,7 @@
   const LAYOUT = buildLayout();
 
   return {
-    OPTIONS, PALETTES, CLOTHES, SLOTS, clothesFor, isFreeCloth, DEFAULT_CHARACTER, EMOTES,
+    OPTIONS, PALETTES, CLOTHES, SLOTS, LOOKS, STARTER_ITEMS, clothesFor, isFreeCloth, DEFAULT_CHARACTER, EMOTES,
     ECON, WEAPONS, FOOD, VEHICLES, FURNITURE, SHOP_TYPES,
     WORLD, CITY, SHOP_T, HOUSE_T, LAKE, LAYOUT, toWorld, toLocal,
     xpToNext, levelInfo, heightAt, groundAt, inBlock, zoneAt, sanitizeCharacter, hash2, noise2, fbm, smoothstep, rngFrom,

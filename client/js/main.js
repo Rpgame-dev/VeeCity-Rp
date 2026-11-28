@@ -204,9 +204,14 @@ $('forgotForm').onsubmit = async (e) => {
   }
 };
 
+// صور القطع والإطلالات (متقطعة من صور التصميم): assets/ui
+const PHOTO_ITEMS = ['hoodie', 'leather', 'varsity', 'denim', 'camo', 'jeans', 'skinny', 'pants', 'cargo', 'sneakers', 'cap', 'sunglasses'];
+const itemPhoto = (id) => PHOTO_ITEMS.includes(id) ? 'assets/ui/item_' + id + '.jpg' : null;
+const lookPhoto = (id) => ({ green_hoodie: 'look_green_hoodie', biker: 'look_biker', red_hoodie: 'look_red_hoodie', varsity_cargo: 'look_varsity_cargo', denim_look: 'item_denim', camo_look: 'item_camo' })[id];
+
 // ================= إنشاء الشخصية + محل اللبس =================
 let creatorMode = 'first', creatorShop = null;
-const owns = (id) => S.isFreeCloth(id) || state.me.clothes.includes(id);
+const owns = (id) => S.isFreeCloth(id) || state.me.clothes.includes(id) || (state.mode === 'creator' && creatorMode === 'first' && S.STARTER_ITEMS.includes(id));
 function buildCreatorUI() {
   const box = $('creatorOptions');
   while (box.children.length > 1) box.lastChild.remove();
@@ -215,6 +220,8 @@ function buildCreatorUI() {
     const c = el('div', 'chips'); c.dataset.key = key;
     for (const o of list) {
       const b = el('button', 'chip'); b.type = 'button'; b.dataset.val = o.id;
+      const ph = S.CLOTHES[o.id] && itemPhoto(o.id);
+      if (ph) { const im = document.createElement('img'); im.src = ph; im.alt = ''; im.className = 'chip-img'; b.classList.add('has-img'); b.appendChild(im); }
       b.appendChild(document.createTextNode(o.label));
       if (o.price) { const pr = el('span', 'price', '$' + o.price); b.appendChild(pr); }
       b.onclick = () => { draft[key] = o.id; syncCreator(); };
@@ -232,6 +239,18 @@ function buildCreatorUI() {
     parent.appendChild(c);
   };
   if (creatorMode !== 'shop') {
+    // إطلالات جاهزة (ببلاش أول مرة)
+    const ls = sec(creatorMode === 'first' ? 'إطلالات جاهزة 🎁 (ببلاش)' : 'إطلالات جاهزة');
+    const lc = el('div', 'looks-grid');
+    for (const l of S.LOOKS) {
+      const b = el('button', 'look-card'); b.type = 'button'; b.dataset.look = l.id;
+      const ph = lookPhoto(l.id);
+      if (ph) { const im = document.createElement('img'); im.src = 'assets/ui/' + ph + '.jpg'; im.alt = l.label; im.loading = 'lazy'; b.appendChild(im); }
+      b.appendChild(el('span', '', l.label));
+      b.onclick = () => { const { id, label, ...rest } = l; Object.assign(draft, rest); syncCreator(); };
+      lc.appendChild(b);
+    }
+    ls.appendChild(lc);
     chips(sec('النوع'), 'body', S.OPTIONS.body);
     chips(sec('الدور في الرول بلاي'), 'role', S.OPTIONS.role);
     swatches(sec('لون البشرة'), 'skin', 'skin');
@@ -253,6 +272,10 @@ function syncCreator() {
       if (S.CLOTHES[b.dataset.val]) b.classList.toggle('locked', !owns(b.dataset.val));
     });
   });
+  document.querySelectorAll('#creatorOptions [data-look]').forEach(b => {
+    const l = S.LOOKS.find(x => x.id === b.dataset.look);
+    b.classList.toggle('active', !!l && ['body', 'top', 'bottom', 'topColor'].every(k => String(draft[k]).toLowerCase() === String(l[k]).toLowerCase()));
+  });
   if (preview) preview.setAppearance(draft);
   const locked = lockedItems();
   $('buyBar').classList.toggle('hidden', !locked.length);
@@ -273,7 +296,7 @@ function openCreator(mode, shopId) {
   creatorMode = mode; creatorShop = shopId || null;
   const cur = state.account && state.account.character;
   Object.assign(draft, S.DEFAULT_CHARACTER, cur || {});
-  if (!cur) randomizeDraft(true);
+  if (!cur) { randomizeDraft(true); const l = S.LOOKS[Math.floor(Math.random() * S.LOOKS.length)]; const { id, label, ...rest } = l; Object.assign(draft, rest); }
   buildCreatorUI();
   $('charName').value = draft.name || '';
   $('nameLabel').classList.toggle('hidden', mode === 'shop');
@@ -335,7 +358,7 @@ net.on('welcome', (m) => {
   if (me) { if (me.driving) me.driving = null; me.char.dispose(); }
   Object.assign(state.me, m.me);
   state.rob = null; state.brokenHouse = null; state.action = null; cancelPlacing();
-  if (state.wardrobe) { state.wardrobe = null; document.body.classList.remove('wardrobe-open'); $('wardrobe').classList.add('hidden'); controls.enabled = true; }
+  if (state.wardrobe) { state.wardrobe = null; if (me && me.char.setLabelVisible) me.char.setLabelVisible(true); document.body.classList.remove('wardrobe-open'); $('wardrobe').classList.add('hidden'); controls.enabled = true; }
 
   const char = new Character(m.you.character, { isSelf: true });
   char.setLevel(m.you.level);
@@ -1116,8 +1139,23 @@ function openWardrobe(shopId) {
   closeModal();
   state.wardrobe = { shop: shopId, slot: 'top', sel: null, draft: Object.assign({}, S.DEFAULT_CHARACTER, state.account.character) };
   // الشخصية تبص للكاميرا (بعيد عن الحيطة لو جوه المحل)
-  if (shopId) { const def = L.shops.find(x => x.id === shopId); if (def) me.ry = def.theta + Math.PI; }
+  // بندوّر على أوسع اتجاه فاضي جوه المحل عشان الكاميرا متبقاش ورا حيطة
+  {
+    const def = shopId && L.shops.find(x => x.id === shopId);
+    const pref = def ? def.theta + Math.PI : me.ry;
+    let best = pref, bestScore = -1, bestFree = 0;
+    for (let i = 0; i < 24; i++) {
+      const a = pref + (i / 24) * Math.PI * 2;
+      let free = 0;
+      for (let d = 0.5; d <= 4.0; d += 0.25) { if (world.colliders.blocked(me.pos.x + Math.sin(a) * d, me.pos.z + Math.cos(a) * d)) break; free = d; }
+      const score = Math.min(free, 3.6) - 0.05 * Math.min(i, 24 - i);
+      if (score > bestScore) { bestScore = score; best = a; bestFree = free; }
+    }
+    me.ry = best;
+    state.wardrobe.camDist = Math.max(1.7, Math.min(3.3, bestFree - 0.35));
+  }
   document.body.classList.add('wardrobe-open');
+  if (me.char.setLabelVisible) me.char.setLabelVisible(false);
   $('wardrobe').classList.remove('hidden');
   $('wdTitle').textContent = shopId ? '👕 محل اللبس' : '🧥 دولابي';
   $('wdBuy').classList.toggle('hidden', !shopId);
@@ -1130,6 +1168,7 @@ function closeWardrobe(save) {
   if (!state.wardrobe) return;
   const w = state.wardrobe;
   state.wardrobe = null;
+  if (me && me.char.setLabelVisible) me.char.setLabelVisible(true);
   document.body.classList.remove('wardrobe-open');
   $('wardrobe').classList.add('hidden');
   controls.enabled = true;
@@ -1158,7 +1197,7 @@ function renderWardrobe() {
     const owned = owns(id), wearing = w.draft[w.slot] === id, saved = state.account.character[w.slot] === id;
     const card = el('div', 'wd-card' + (w.sel === id ? ' sel' : '') + (wearing ? ' wearing' : ''));
     const img = document.createElement('img'); img.alt = c.label; img.loading = 'lazy';
-    img.src = clothThumb(id, colorKey ? { [colorKey]: w.draft[colorKey] } : {}) || 'icon.svg';
+    img.src = itemPhoto(id) || clothThumb(id, colorKey ? { [colorKey]: w.draft[colorKey] } : {}) || 'icon.svg';
     card.append(img, el('div', 'nm', c.label));
     const row = el('div', 'wd-row');
     if (!owned) {
@@ -1578,7 +1617,7 @@ function updateCamera(dt) {
   if (state.wardrobe) {
     const f = { x: Math.sin(me.ry), z: Math.cos(me.ry) };
     const portrait = window.innerHeight > window.innerWidth;
-    const dist = portrait ? 4.6 : 3.3;
+    const dist = Math.min(portrait ? 4.6 : 3.3, state.wardrobe.camDist || 3.3);
     tmpV.set(me.pos.x + f.x * dist, me.pos.y + 1.2, me.pos.z + f.z * dist);
     camera.position.lerp(tmpV, 1 - Math.exp(-dt * 6));
     const rx = f.z, rz = -f.x; // يمين الكاميرا

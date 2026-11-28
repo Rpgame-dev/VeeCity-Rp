@@ -287,3 +287,13 @@ body.wardrobe-open #hud { display: none !important; }
   .wd-btn { padding: 8px 4px; font-size: 15px; }
   .wd-head { font-size: 16px; }
 }
+
+/* إطلالات جاهزة بصور + صور القطع */
+.looks-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.look-card { position: relative; border: 2px solid rgba(255, 255, 255, 0.14); background: #44474f; border-radius: 14px; padding: 0; overflow: hidden; cursor: pointer; color: #fff; font: 700 12px var(--font); aspect-ratio: 3 / 4; }
+.look-card img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.look-card span { position: absolute; inset: auto 0 0 0; padding: 8px 2px 3px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); text-align: center; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.look-card.active { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc2), 0 6px 18px rgba(0, 0, 0, 0.4); }
+.chip.has-img { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; }
+.chip-img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #44474f; }
+@media (max-height: 560px) { .looks-grid { grid-template-columns: repeat(6, 1fr); } }

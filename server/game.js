@@ -202,7 +202,10 @@ class Game {
 
   // ================= الشخصية =================
   async onSaveCharacter(s, m) {
-    const r = S.sanitizeCharacter(m.character, s.account.game.clothes);
+    // أول شخصية: لبس الإطلالات الجاهزة ببلاش
+    const firstTime = !s.account.character;
+    const owned = firstTime ? s.account.game.clothes.concat(S.STARTER_ITEMS) : s.account.game.clothes;
+    const r = S.sanitizeCharacter(m.character, owned);
     if (r.error) return this.error(s, 'character', r.error);
     const nameLower = r.character.name.toLowerCase();
     if (await this.store.isCharNameTaken(nameLower, s.account.id)) return this.error(s, 'character', 'اسم الشخصية ده متاخد، اختار اسم تاني');
@@ -210,6 +213,12 @@ class Game {
     if (!ok) return this.error(s, 'character', 'اسم الشخصية ده متاخد، اختار اسم تاني');
     s.account.character = r.character;
     s.account.charNameLower = nameLower;
+    if (firstTime) {
+      const g = s.account.game;
+      let added = false;
+      for (const slot of S.SLOTS) { const id = r.character[slot.id]; if (S.CLOTHES[id] && S.CLOTHES[id].price > 0 && !g.clothes.includes(id)) { g.clothes.push(id); added = true; } }
+      if (added) { await this.store.updateGame(s.account.id, g); if (this.sendInv) this.sendInv(s); }
+    }
     if (s.account.houseIndex === null || s.account.houseIndex === undefined) {
       const idx = await this.store.assignHouse(s.account.id, S.LAYOUT.houses.length);
       if (idx !== null) { s.account.houseIndex = idx; this.onHouseAssigned(s, idx); }
