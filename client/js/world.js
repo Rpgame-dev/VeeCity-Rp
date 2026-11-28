@@ -4,9 +4,9 @@ import * as THREE from 'three';
 const S = window.SHARED;
 
 export const QUALITY = {
-  high: { label: 'عالي', pixelRatio: 2, shadows: true, shadowMap: 2048, shadowExtent: 50, terrainSeg: 260, pines: 1500, round: 700, rocks: 450, bushes: 550, flowers: 1800, grassClusters: 900, pointLights: true, antialias: true, far: 1400 },
-  medium: { label: 'متوسط', pixelRatio: 1.5, shadows: true, shadowMap: 1024, shadowExtent: 40, terrainSeg: 200, pines: 1000, round: 450, rocks: 300, bushes: 350, flowers: 1000, grassClusters: 450, pointLights: true, antialias: true, far: 1100 },
-  low: { label: 'منخفض', pixelRatio: 1, shadows: false, shadowMap: 512, shadowExtent: 30, terrainSeg: 150, pines: 550, round: 250, rocks: 160, bushes: 160, flowers: 400, grassClusters: 0, pointLights: false, antialias: false, far: 800 },
+  high: { label: 'عالي جدًا ✨', pixelRatio: 2, shadows: true, shadowMap: 2048, shadowExtent: 50, terrainSeg: 260, pines: 1500, round: 700, rocks: 450, bushes: 550, flowers: 1800, grassClusters: 900, pointLights: true, antialias: true, far: 1400, bloom: true, parkedCars: 36 },
+  medium: { label: 'عالي', pixelRatio: 1.5, shadows: true, shadowMap: 1024, shadowExtent: 40, terrainSeg: 200, pines: 1000, round: 450, rocks: 300, bushes: 350, flowers: 1000, grassClusters: 450, pointLights: true, antialias: true, far: 1100, bloom: false, parkedCars: 16 },
+  low: { label: 'خفيف', pixelRatio: 1, shadows: false, shadowMap: 512, shadowExtent: 30, terrainSeg: 150, pines: 550, round: 250, rocks: 160, bushes: 160, flowers: 400, grassClusters: 0, pointLights: false, antialias: false, far: 800, bloom: false, parkedCars: 0 },
 };
 
 function rng(seed) {
@@ -667,7 +667,7 @@ export class World {
     this.sun.intensity = sunY > -0.02 ? 0.2 + day * 2.6 : 0.45;
     this.sun.color.set(sunY > -0.02 ? '#fff4e0' : '#9db4ff');
     if (sunY > -0.02) this.sun.color.lerp(K.orange, sunset * 0.7);
-    this.hemi.intensity = 0.35 + day * 0.55;
+    this.hemi.intensity = (0.35 + day * 0.55) * (this.scene.environment ? 0.6 : 1);
     this.hemi.color.copy(hor).lerp(K.white, 0.3);
     this.hemi.groundColor.set('#3d4a2a').multiplyScalar(0.4 + day * 0.6);
 

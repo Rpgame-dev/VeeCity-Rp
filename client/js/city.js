@@ -74,8 +74,72 @@ function worldPosInject(sh) {
     vWPos = cwp.xyz;
     vWN = normalize(mat3(modelMatrix) * objectNormal);`);
 }
+// نسيج ضوضاء بنستخدمه في الخامات (أسفلت، خرسانة، بلاط)
+let NOISE = null;
+function noiseTex() {
+  if (NOISE) return NOISE;
+  const N = 256, c = document.createElement('canvas'); c.width = N; c.height = N;
+  const ctx = c.getContext('2d'); const img = ctx.createImageData(N, N);
+  const R = S.rngFrom(4242);
+  // ضوضاء بطبقات (ناعمة + خشنة) في القنوات المختلفة
+  const grid = (sc) => { const g = []; for (let i = 0; i < sc * sc; i++) g.push(R()); return (x, y) => { const fx = x / N * sc, fy = y / N * sc, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy; const v = (a, b) => g[((b % sc + sc) % sc) * sc + ((a % sc + sc) % sc)]; const s = (t) => t * t * (3 - 2 * t); const a1 = v(ix, iy) + (v(ix + 1, iy) - v(ix, iy)) * s(tx), a2 = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * s(tx); return a1 + (a2 - a1) * s(ty); }; };
+  const n1 = grid(8), n2 = grid(32), n3 = grid(4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const k = (y * N + x) * 4;
+    const fine = R();
+    img.data[k] = Math.floor((n2(x, y) * 0.5 + fine * 0.5) * 255);
+    img.data[k + 1] = Math.floor(n1(x, y) * 255);
+    img.data[k + 2] = Math.floor(n3(x, y) * 255);
+    img.data[k + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  NOISE = new THREE.CanvasTexture(c);
+  NOISE.wrapS = NOISE.wrapT = THREE.RepeatWrapping;
+  NOISE.colorSpace = THREE.NoColorSpace;
+  return NOISE;
+}
+
+// مباني خرسانة بشبابيك إزاز عاكسة وإطارات وبلاطات أدوار
 function facadeMaterial(uNight) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.02 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = uNight;
+    sh.uniforms.uNoise = { value: noiseTex() };
+    worldPosInject(sh);
+    sh.fragmentShader = 'uniform float uNight;\nuniform sampler2D uNoise;\nvarying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float isWall = 1.0 - step(0.5, abs(vWN.y));
+        float wu = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x;
+        float wv = vWPos.y - ${T.toFixed(2)};
+        vec2 wcell = vec2(floor(wu / 3.2), floor(wv / 3.4));
+        vec2 wf = vec2(fract(wu / 3.2), fract(wv / 3.4));
+        float upper = step(4.2, wv);
+        float frameO = isWall * upper * step(0.13, wf.x) * step(wf.x, 0.87) * step(0.18, wf.y) * step(wf.y, 0.86);
+        float win = isWall * upper * step(0.17, wf.x) * step(wf.x, 0.83) * step(0.22, wf.y) * step(wf.y, 0.82);
+        float mull = win * (1.0 - step(0.012, abs(wf.x - 0.5)));
+        win *= 1.0 - mull;
+        float slab = isWall * upper * (1.0 - step(0.05, wf.y));
+        float wh = fract(sin(dot(wcell + vec2(vWN.x * 7.0 + vWN.z * 3.0, vWN.z * 13.0), vec2(12.9898, 78.233))) * 43758.5453);
+        vec4 nz = texture2D(uNoise, vec2(wu, wv) / 6.0);
+        diffuseColor.rgb *= 0.86 + nz.r * 0.16 + nz.b * 0.08;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62, slab);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.79, 0.8), (frameO - win) * 0.9);
+        vec3 glassCol = mix(vec3(0.05, 0.08, 0.11), vec3(0.12, 0.15, 0.18), wh);
+        diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, win);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.06, win);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.75, win);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += win * step(0.45, wh) * uNight * mix(vec3(1.0, 0.78, 0.45), vec3(0.85, 0.92, 1.0), step(0.8, wh)) * 1.6;`);
+  };
+  m.customProgramCacheKey = () => 'facade2';
+  return m;
+}
+
+// أبراج إزاز كاملة (Curtain wall) بإطارات ألومنيوم
+function curtainMaterial(uNight) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.8 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = uNight;
     worldPosInject(sh);
@@ -84,40 +148,77 @@ function facadeMaterial(uNight) {
         float isWall = 1.0 - step(0.5, abs(vWN.y));
         float wu = abs(vWN.x) > 0.5 ? vWPos.z : vWPos.x;
         float wv = vWPos.y - ${T.toFixed(2)};
-        vec2 wcell = vec2(floor(wu / 3.2), floor(wv / 3.4));
-        vec2 wf = vec2(fract(wu / 3.2), fract(wv / 3.4));
-        float win = isWall * step(0.16, wf.x) * step(wf.x, 0.84) * step(0.22, wf.y) * step(wf.y, 0.84) * step(4.2, wv);
-        float wh = fract(sin(dot(wcell + vec2(vWN.x * 7.0 + vWN.z * 3.0, vWN.z * 13.0), vec2(12.9898, 78.233))) * 43758.5453);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.11, 0.17), win * 0.88);`)
+        vec2 wf = vec2(fract(wu / 1.6), fract(wv / 3.4));
+        vec2 wcell = vec2(floor(wu / 1.6), floor(wv / 3.4));
+        float frame = isWall * max(1.0 - step(0.035, wf.x), max(1.0 - step(0.06, wf.y), step(0.94, wf.y)));
+        float wh = fract(sin(dot(floor(wcell / vec2(3.0, 1.0)) + vec2(vWN.x * 5.0, vWN.z * 9.0), vec2(12.9898, 78.233))) * 43758.5453);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.9 + wh * 0.15), vec3(0.72, 0.75, 0.78), frame);
+        float win = isWall * (1.0 - frame) * step(4.2, wv);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.12, win);`)
+        roughnessFactor = mix(roughnessFactor, 0.35, frame);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += win * step(0.42, wh) * uNight * vec3(1.0, 0.78, 0.45) * 1.5;`);
+        totalEmissiveRadiance += win * step(0.5, wh) * uNight * vec3(0.95, 0.85, 0.65) * 1.2;`);
   };
-  m.customProgramCacheKey = () => 'facade';
+  m.customProgramCacheKey = () => 'curtain';
   return m;
 }
+
+// أسفلت بتشققات وبقع + خطوط الشوارع
 function asphaltMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: '#2c2e33', roughness: 0.92 });
+  const m = new THREE.MeshStandardMaterial({ color: '#34363a', roughness: 0.9 });
   const P = S.CITY.PITCH.toFixed(1);
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uNoise = { value: noiseTex() };
     worldPosInject(sh);
-    sh.fragmentShader = 'varying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform sampler2D uNoise;\nvarying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 q = vWPos.xz;
       vec2 mm = mod(q - 32.0, ${P});
       vec2 d = min(mm, ${P} - mm);
       float rx = step(d.y, 7.0), rz = step(d.x, 7.0);
-      float dashX = rx * (1.0 - rz) * step(d.y, 0.13) * step(fract(q.x / 6.0), 0.5);
-      float dashZ = rz * (1.0 - rx) * step(d.x, 0.13) * step(fract(q.y / 6.0), 0.5);
-      float cwX = rx * step(7.6, d.x) * step(d.x, 10.6) * step(d.y, 6.0) * step(fract(q.y / 1.3), 0.55);
-      float cwZ = rz * step(7.6, d.y) * step(d.y, 10.6) * step(d.x, 6.0) * step(fract(q.x / 1.3), 0.55);
-      float edge = (rx * (1.0 - rz) * step(6.2, d.y) * step(d.y, 6.4)) + (rz * (1.0 - rx) * step(6.2, d.x) * step(d.x, 6.4));
-      float n = fract(sin(dot(floor(q * 2.0), vec2(12.9898, 78.233))) * 43758.5453);
-      diffuseColor.rgb *= 0.92 + n * 0.12;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.78, 0.2), max(dashX, dashZ) * 0.9);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), max(max(cwX, cwZ), edge) * 0.85);`);
+      float dashX = rx * (1.0 - rz) * step(abs(d.y - 0.0), 0.2) * step(0.06, d.y);
+      float dashZ = rz * (1.0 - rx) * step(abs(d.x - 0.0), 0.2) * step(0.06, d.x);
+      float laneX = rx * (1.0 - rz) * step(abs(d.y - 3.5), 0.07) * step(fract(q.x / 6.0), 0.5);
+      float laneZ = rz * (1.0 - rx) * step(abs(d.x - 3.5), 0.07) * step(fract(q.y / 6.0), 0.5);
+      float cwX = rx * step(7.6, d.x) * step(d.x, 10.6) * step(d.y, 6.3) * step(fract(q.y / 1.2), 0.55);
+      float cwZ = rz * step(7.6, d.y) * step(d.y, 10.6) * step(d.x, 6.3) * step(fract(q.x / 1.2), 0.55);
+      float stopX = rx * step(11.0, d.x) * step(d.x, 11.4) * step(d.y, 6.3);
+      float stopZ = rz * step(11.0, d.y) * step(d.y, 11.4) * step(d.x, 6.3);
+      float edge = (rx * (1.0 - rz) * step(6.3, d.y) * step(d.y, 6.45)) + (rz * (1.0 - rx) * step(6.3, d.x) * step(d.x, 6.45));
+      vec4 n1 = texture2D(uNoise, q / 7.0);
+      vec4 n2 = texture2D(uNoise, q / 53.0);
+      float crack = smoothstep(0.495, 0.5, n2.g) * (1.0 - smoothstep(0.5, 0.505, n2.g));
+      float wear = (rx * (1.0 - rz) * (1.0 - smoothstep(0.4, 1.2, abs(d.y - 1.75))) + rz * (1.0 - rx) * (1.0 - smoothstep(0.4, 1.2, abs(d.x - 1.75)))) * 0.12;
+      diffuseColor.rgb *= 0.72 + n1.r * 0.3 + n2.b * 0.18 - wear;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08), crack * 0.6);
+      float paintN = 0.75 + n1.r * 0.25;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.76, 0.16) * paintN, max(dashX, dashZ) * 0.92);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93) * paintN, max(max(max(cwX, cwZ), max(laneX, laneZ)), max(max(stopX, stopZ), edge)) * 0.88);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = 0.78 + n1.r * 0.18;`);
   };
-  m.customProgramCacheKey = () => 'asphalt';
+  m.customProgramCacheKey = () => 'asphalt2';
+  return m;
+}
+
+// الرصيف: بلاط بفواصل، والجنينة: عشب بدرجات
+function sidewalkMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uNoise = { value: noiseTex() };
+    worldPosInject(sh);
+    sh.fragmentShader = 'uniform sampler2D uNoise;\nvarying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 q = vWPos.xz;
+      float top = step(0.5, vWN.y);
+      float grass = step(diffuseColor.r * 1.15, diffuseColor.g) * step(diffuseColor.b * 1.3, diffuseColor.g);
+      vec4 n = texture2D(uNoise, q / 3.0);
+      vec4 n2 = texture2D(uNoise, q / 17.0);
+      vec2 t = fract(q / 1.5);
+      float joint = top * (1.0 - grass) * max(1.0 - step(0.03, t.x), 1.0 - step(0.03, t.y));
+      float tileTone = fract(sin(dot(floor(q / 1.5), vec2(12.9898, 78.233))) * 43758.5453);
+      diffuseColor.rgb *= mix(0.9 + tileTone * 0.1 + n.r * 0.08, 0.7 + n.r * 0.35 + n2.g * 0.2, grass);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.6, joint);`);
+  };
+  m.customProgramCacheKey = () => 'sidewalk';
   return m;
 }
 
@@ -154,6 +255,10 @@ export class City {
     this.mats = {
       plain: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
       facade: facadeMaterial(this.uNight),
+      curtain: curtainMaterial(this.uNight),
+      sidewalk: sidewalkMaterial(),
+      paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 }),
+      metal: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.95, roughness: 0.2 }),
       roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
       glass: world.windowMat,
       light: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0.2 }),
@@ -166,6 +271,8 @@ export class City {
     this.dummy = new THREE.Object3D();
     this.treeSpots = [];
     this.lampSpots = [];
+    this.acSpots = [];
+    this.storeSigns = [];
 
     this.buildGround();
     for (const b of L.blocks) this.buildBlock(b);
@@ -173,7 +280,10 @@ export class City {
     for (const s of L.shops) this.buildShop(s);
     for (const h of L.houses) this.buildHouse(h);
     this.buildDoorsInstanced();
+    this.buildParkedCars();
     this.buildLampsAndTrees();
+    this.buildTrafficLights();
+    this.buildStoreSigns();
     this.flush();
     this.buildMapCanvas();
   }
@@ -222,9 +332,11 @@ export class City {
     group.traverse(o => {
       if (!o.isMesh || !o.geometry) return;
       const t = template('g:' + o.geometry.uuid, () => o.geometry.clone());
-      const emissive = o.material.emissive && o.material.emissiveIntensity > 0.5 && o.material.emissive.getHexString() !== '000000';
+      const mt = o.material;
+      const emissive = mt.emissive && mt.emissiveIntensity > 0.5 && mt.emissive.getHexString() !== '000000';
+      const layer = emissive ? 'light' : mt.userData.paint ? 'paint' : mt.transparent ? 'glass' : (mt.metalness || 0) > 0.7 ? 'metal' : 'plain';
       const e = o.matrixWorld.elements;
-      this.batch(emissive ? 'light' : 'plain', e[12], e[14]).add(t, o.matrixWorld, '#' + o.material.color.getHexString());
+      this.batch(layer, e[12], e[14]).add(t, o.matrixWorld, mt.color ? '#' + mt.color.getHexString() : '#ffffff');
     });
   }
 
@@ -253,10 +365,10 @@ export class City {
   buildBlock(b) {
     const HB = S.CITY.HB;
     const slabColor = { plaza: '#cdbfa4', park: '#5d9a3c', houses: '#6fa04a', police: '#9a9a96', hospital: '#b9b6ae' }[b.kind] || '#a9a49b';
-    this.box('plain', b.x, S.CITY.Y + S.CITY.SIDEWALK / 2, b.z, HB * 2, S.CITY.SIDEWALK + 0.02, HB * 2, slabColor);
+    this.box('sidewalk', b.x, S.CITY.Y + S.CITY.SIDEWALK / 2, b.z, HB * 2, S.CITY.SIDEWALK + 0.02, HB * 2, slabColor);
     // حواف الرصيف
     for (const [dx, dz, sx, sz] of [[0, HB, HB * 2, 0.35], [0, -HB, HB * 2, 0.35], [HB, 0, 0.35, HB * 2], [-HB, 0, 0.35, HB * 2]]) {
-      this.box('plain', b.x + dx, S.CITY.Y + S.CITY.SIDEWALK / 2 + 0.01, b.z + dz, sx, S.CITY.SIDEWALK + 0.04, sz, '#8d8880');
+      this.box('plain', b.x + dx, S.CITY.Y + S.CITY.SIDEWALK / 2 + 0.01, b.z + dz, sx, S.CITY.SIDEWALK + 0.04, sz, '#b9b5ad');
     }
     const r = S.rngFrom(b.i * 31 + b.j * 977 + 5);
     if (b.kind === 'houses') {
@@ -346,23 +458,161 @@ export class City {
   // ---------- الأبراج ----------
   buildTower(b) {
     const hue = b.hue;
-    const palette = ['#c9c2b6', '#a9b6c4', '#d8cbb5', '#8f9aa6', '#b8a99a', '#c7d0d6', '#9c8f86', '#e0d8cc', '#7d8a96', '#b4bfc8'];
-    const col = palette[Math.floor(hue * palette.length)];
+    const curtain = hue > 0.62 && b.h > 18;
+    const concrete = ['#c9c2b6', '#b5ada2', '#d8cbb5', '#a8a29a', '#c4b49e', '#bfc3c4', '#9c8f86', '#ddd5c7', '#a7a19a', '#cbbfae'];
+    const glassTone = ['#1f3a4a', '#26364a', '#2a3f3a', '#33404f', '#1d2c3c'];
+    const col = curtain ? glassTone[Math.floor(hue * 13) % glassTone.length] : concrete[Math.floor(hue * concrete.length)];
     const ground = ['#2f3640', '#40372f', '#283845', '#3a3a3a'][Math.floor(hue * 4)];
     this.box('plain', b.x, T + 2.1, b.z, b.w + 0.1, 4.2, b.d + 0.1, ground);
-    this.box('facade', b.x, T + 4.2 + (b.h - 4.2) / 2, b.z, b.w, b.h - 4.2, b.d, col);
-    this.box('roof', b.x, T + b.h + 0.25, b.z, b.w + 0.4, 0.5, b.d + 0.4, '#6d6a66');
-    // واجهة محلات تحت
-    for (const s of [-1, 1]) {
-      this.box('glass', b.x, T + 1.7, b.z + s * (b.d / 2 + 0.06), b.w * 0.8, 2.2, 0.06, '#ffffff');
-      this.box('glass', b.x + s * (b.w / 2 + 0.06), T + 1.7, b.z, 0.06, 2.2, b.d * 0.8, '#ffffff');
-      this.box('plain', b.x, T + 3.3, b.z + s * (b.d / 2 + 0.6), b.w * 0.85, 0.12, 1.2, ['#c0392b', '#2980b9', '#27ae60', '#e67e22'][Math.floor(hue * 13) % 4]);
-    }
-    // تكييفات وخزان على السطح
+    this.box(curtain ? 'curtain' : 'facade', b.x, T + 4.2 + (b.h - 4.2) / 2, b.z, b.w, b.h - 4.2, b.d, col);
+    // كورنيش فوق الأرضي وعلى السطح
+    this.box('plain', b.x, T + 4.25, b.z, b.w + 0.5, 0.25, b.d + 0.5, '#d9d4ca');
+    this.box('roof', b.x, T + b.h + 0.5, b.z, b.w + 0.3, 1.0, b.d + 0.3, curtain ? '#5c6670' : '#8b857b');
+    this.box('roof', b.x, T + b.h + 0.55, b.z, b.w - 0.6, 1.0, b.d - 0.6, '#55534f');
+    // واجهات محلات: إزاز بإطارات + مظلات + يافطات
     const r = S.rngFrom(Math.floor(b.x * 13 + b.z * 7));
-    for (let k = 0; k < 3; k++) this.box('roof', b.x + (r() - 0.5) * b.w * 0.6, T + b.h + 0.9, b.z + (r() - 0.5) * b.d * 0.6, 1.6, 1.0, 1.2, '#9a9a9a');
-    if (b.h > 25) { this.addT('roof', TCYL(), b.x + b.w * 0.25, T + b.h + 1.8, b.z - b.d * 0.25, 1.4, 2.6, 1.4, '#7a5a3a'); }
+    const faces = [[0, 1, b.w, 'z'], [0, -1, b.w, 'z'], [1, 0, b.d, 'x'], [-1, 0, b.d, 'x']];
+    for (const [fx, fz, len, ax] of faces) {
+      const nShops = Math.max(1, Math.floor(len / 9));
+      for (let k = 0; k < nShops; k++) {
+        const off = -len / 2 + (k + 0.5) * (len / nShops);
+        const sw = len / nShops - 1.2;
+        const cx = ax === 'z' ? b.x + off : b.x + fx * (b.w / 2 + 0.06);
+        const cz = ax === 'z' ? b.z + fz * (b.d / 2 + 0.06) : b.z + off;
+        const sx = ax === 'z' ? sw : 0.08, sz = ax === 'z' ? 0.08 : sw;
+        this.box('glass', cx, T + 1.75, cz, sx, 2.6, sz, '#ffffff');
+        for (const m of [-0.5, 0, 0.5]) {
+          const mx = ax === 'z' ? cx + m * sw : cx, mz = ax === 'z' ? cz : cz + m * sw;
+          this.box('metal', mx, T + 1.75, mz, ax === 'z' ? 0.08 : 0.12, 2.7, ax === 'z' ? 0.12 : 0.08, '#2b2d30');
+        }
+        const awn = ['#8e2b2b', '#1f4f7a', '#2e6b3a', '#7a5a1f', '#333333'][Math.floor(r() * 5)];
+        const ox = ax === 'z' ? 0 : fx * 0.75, oz = ax === 'z' ? fz * 0.75 : 0;
+        this.box('plain', cx + ox, T + 3.35, cz + oz, ax === 'z' ? sw : 1.5, 0.1, ax === 'z' ? 1.5 : sw, awn);
+        this.storeSigns.push({ x: cx + (ax === 'z' ? 0 : fx * 0.05), z: cz + (ax === 'z' ? fz * 0.05 : 0), y: T + 3.8, w: Math.min(sw - 0.4, 5.5), ry: Math.atan2(fx, fz), name: Math.floor(r() * 1000) });
+      }
+    }
+    // تكييفات على الواجهة (للخرسانة) وعلى السطح
+    if (!curtain) {
+      for (const [fx, fz, len, ax] of faces) {
+        const floors = Math.floor((b.h - 4.2) / 3.4);
+        const cols = Math.floor(len / 3.2);
+        for (let k = 0; k < Math.min(10, floors * cols * 0.12); k++) {
+          const fl = 1 + Math.floor(r() * floors), cl = Math.floor(r() * cols);
+          const along = Math.floor(((ax === 'z' ? b.x : b.z) - len / 2) / 3.2) * 3.2 + (cl + 0.5) * 3.2;
+          const y = T + fl * 3.4 + 0.45;
+          if (y > T + b.h - 1) continue;
+          const x = ax === 'z' ? along : b.x + fx * (b.w / 2 + 0.3), z = ax === 'z' ? b.z + fz * (b.d / 2 + 0.3) : along;
+          if (Math.abs(ax === 'z' ? x - b.x : z - b.z) > len / 2 - 0.6) continue;
+          this.acSpots.push([x, y, z, Math.atan2(fx, fz)]);
+        }
+      }
+    }
+    for (let k = 0; k < 3; k++) this.box('roof', b.x + (r() - 0.5) * b.w * 0.6, T + b.h + 1.5, b.z + (r() - 0.5) * b.d * 0.6, 1.6, 1.0, 1.2, '#9a9a9a');
+    if (b.h > 25) { this.addT('roof', TCYL(), b.x + b.w * 0.25, T + b.h + 2.5, b.z - b.d * 0.25, 1.4, 2.6, 1.4, '#7a5a3a'); }
     this.colliders.box(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2);
+  }
+
+  // يافطات المحلات كلها في mesh واحد بأطلس صور
+  buildStoreSigns() {
+    const names = ['صيدلية', 'بنك مصر', 'مخبز', 'موبايلات', 'حلاق', 'مكتبة', 'كوافير', 'عصير', 'شاورما', 'بقالة', 'نضارات', 'ساعات', 'أحذية', 'ورد', 'كهربا', 'بيتزا'];
+    const cols = ['#c0392b', '#1f4f7a', '#2e6b3a', '#7a5a1f', '#6c3483', '#117a65', '#b9770e', '#2c3e50'];
+    const N = 1024, cellW = 256, cellH = 64;
+    const c = document.createElement('canvas'); c.width = N; c.height = N / 4;
+    const ctx = c.getContext('2d');
+    names.forEach((nm, i) => {
+      const x = (i % 4) * cellW, y = Math.floor(i / 4) * cellH;
+      ctx.fillStyle = cols[i % cols.length]; ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 34px Tahoma, Arial'; ctx.textAlign = 'center'; ctx.direction = 'rtl';
+      ctx.fillText(nm, x + cellW / 2, y + 45);
+    });
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const pos = [], uv = [], idx = [];
+    this.storeSigns.forEach((sg, i) => {
+      const n = sg.name % names.length, u0 = (n % 4) / 4, v1 = 1 - Math.floor(n / 4) / 4, u1 = u0 + 0.25, v0 = v1 - 0.25;
+      const hw = sg.w / 2, hh = 0.42, cs = Math.cos(sg.ry), sn = Math.sin(sg.ry);
+      const base = pos.length / 3;
+      for (const [lx, ly] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) pos.push(sg.x + lx * cs, sg.y + ly, sg.z - lx * sn);
+      uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    this.storeSignMat = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.2, roughness: 0.6 });
+    const m = new THREE.Mesh(g, this.storeSignMat);
+    this.scene.add(m);
+  }
+
+  // إشارات مرور في كل تقاطع (بتنور أحمر/أصفر/أخضر)
+  buildTrafficLights() {
+    const spots = [];
+    const lim = S.CITY.RINGS * S.CITY.PITCH + 32;
+    for (let ix = -S.CITY.RINGS - 1; ix <= S.CITY.RINGS; ix++) for (let iz = -S.CITY.RINGS - 1; iz <= S.CITY.RINGS; iz++) {
+      const cx = ix * S.CITY.PITCH + 32, cz = iz * S.CITY.PITCH + 32;
+      if (Math.abs(cx) > lim || Math.abs(cz) > lim) continue;
+      spots.push([cx + 7.6, cz + 7.6, 0, 0]);             // للعربيات الماشية على محور x
+      spots.push([cx - 7.6, cz - 7.6, -Math.PI / 2, 1]);  // للعربيات الماشية على محور z
+    }
+    const n = spots.length;
+    const metal = new THREE.MeshStandardMaterial({ color: '#2a2d31', metalness: 0.6, roughness: 0.45 });
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 8).translate(0, 2.8, 0), metal, n);
+    const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.1, 4.2).translate(0, 5.4, -2.1), metal, n);
+    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 1.2, 0.42).translate(0, 4.8, -4.0), new THREE.MeshStandardMaterial({ color: '#16181a', roughness: 0.5 }), n);
+    const lens = (dy) => new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 10, 8).translate(-0.17, 4.8 + dy, -4.0), new THREE.MeshBasicMaterial({ color: '#ffffff' }), n);
+    this.tl = { red: lens(0.36), yellow: lens(0), green: lens(-0.36), spots, phase: -1 };
+    spots.forEach(([x, z, ry], i) => {
+      this.dummy.position.set(x, T, z); this.dummy.rotation.set(0, ry, 0); this.dummy.scale.set(1, 1, 1); this.dummy.updateMatrix();
+      for (const m of [pole, arm, head, this.tl.red, this.tl.yellow, this.tl.green]) m.setMatrixAt(i, this.dummy.matrix);
+      this.colliders.circle(x, z, 0.2);
+    });
+    for (const m of [pole, arm, head, this.tl.red, this.tl.yellow, this.tl.green]) {
+      m.instanceMatrix.needsUpdate = true; if (m.computeBoundingSphere) m.computeBoundingSphere();
+      m.castShadow = this.q.shadows && (m === pole || m === arm || m === head); this.scene.add(m);
+    }
+    this.setTrafficPhase(0);
+  }
+  setTrafficPhase(phase) {
+    if (!this.tl || this.tl.phase === phase) return;
+    this.tl.phase = phase;
+    // phase: 0 = محور x أخضر، 1 = x أصفر، 2 = z أخضر، 3 = z أصفر
+    const on = { red: new THREE.Color('#ff1a1a').multiplyScalar(3), yellow: new THREE.Color('#ffb31a').multiplyScalar(3), green: new THREE.Color('#1aff5a').multiplyScalar(3) };
+    const off = new THREE.Color('#202020');
+    this.tl.spots.forEach(([, , , axis], i) => {
+      const mine = axis === 0 ? (phase === 0 ? 'green' : phase === 1 ? 'yellow' : 'red') : (phase === 2 ? 'green' : phase === 3 ? 'yellow' : 'red');
+      for (const c of ['red', 'yellow', 'green']) this.tl[c].setColorAt(i, c === mine ? on[c] : off);
+    });
+    for (const c of ['red', 'yellow', 'green']) if (this.tl[c].instanceColor) this.tl[c].instanceColor.needsUpdate = true;
+  }
+
+  // عربيات راكنة على جنب الشوارع
+  buildParkedCars() {
+    const count = this.q.parkedCars || 0;
+    if (!count) return;
+    const R = S.rngFrom(777);
+    const models = ['sedan', 'sedan', 'suv', 'pickup', 'sport'];
+    const colors = ['#e8e8e8', '#111111', '#7f8c8d', '#2c3e50', '#c0392b', '#a0a4a8', '#1f4f7a', '#d9d2c3'];
+    const blocks = L.blocks.filter(b => b.kind === 'downtown' || b.kind === 'houses');
+    let made = 0;
+    for (let tries = 0; tries < count * 4 && made < count; tries++) {
+      const b = blocks[Math.floor(R() * blocks.length)];
+      const side = Math.floor(R() * 4);
+      const along = (R() - 0.5) * 36;
+      const off = 26.4;
+      let x, z, ry;
+      if (side === 0) { x = b.x + along; z = b.z + off; ry = Math.PI / 2; }
+      else if (side === 1) { x = b.x + along; z = b.z - off; ry = -Math.PI / 2; }
+      else if (side === 2) { x = b.x + off; z = b.z + along; ry = Math.PI; }
+      else { x = b.x - off; z = b.z + along; ry = 0; }
+      if (Math.abs(x) > S.CITY.HALF - 3 || Math.abs(z) > S.CITY.HALF - 3) continue;
+      const v = buildVehicle(models[Math.floor(R() * models.length)], colors[Math.floor(R() * colors.length)]);
+      v.position.set(x, S.CITY.Y + 0.04, z); v.rotation.y = ry;
+      this.bake(v);
+      this.colliders.circle(x, z, 1.1);
+      if (v.userData.length > 4) { const dx = Math.sin(ry) * 1.4, dz = Math.cos(ry) * 1.4; this.colliders.circle(x + dx, z + dz, 0.95); this.colliders.circle(x - dx, z - dz, 0.95); }
+      made++;
+    }
   }
 
   // ---------- يافطة مبنى ----------
@@ -666,25 +916,52 @@ export class City {
   // ---------- عمدان النور والشجر ----------
   buildLampsAndTrees() {
     const n = this.lampSpots.length;
-    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.1, 5, 6).translate(0, 2.5, 0), new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.5, metalness: 0.6 }), n);
-    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.18, 0.9).translate(0, 5.0, 0.3), this.world.lampMat, n);
+    const metal = new THREE.MeshStandardMaterial({ color: '#3a3f45', roughness: 0.45, metalness: 0.7 });
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.11, 6, 8).translate(0, 3, 0), metal, n);
+    const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 1.6).translate(0, 5.95, 0.75), metal, n);
+    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.12, 0.7).translate(0, 5.9, 1.5), this.world.lampMat, n);
     this.lampSpots.forEach(([x, z], i) => {
-      this.dummy.position.set(x, T, z); this.dummy.rotation.set(0, Math.atan2(-x, -z) + (i % 2) * 0.1, 0); this.dummy.scale.set(1, 1, 1); this.dummy.updateMatrix();
-      pole.setMatrixAt(i, this.dummy.matrix); head.setMatrixAt(i, this.dummy.matrix);
+      // العمود بيبص على الشارع
+      const P = S.CITY.PITCH, bx = Math.round(x / P) * P, bz = Math.round(z / P) * P;
+      const lx = x - bx, lz = z - bz;
+      const ry = Math.abs(lx) > Math.abs(lz) ? (lx > 0 ? Math.PI / 2 : -Math.PI / 2) : (lz > 0 ? 0 : Math.PI);
+      this.dummy.position.set(x, T, z); this.dummy.rotation.set(0, ry, 0); this.dummy.scale.set(1, 1, 1); this.dummy.updateMatrix();
+      pole.setMatrixAt(i, this.dummy.matrix); arm.setMatrixAt(i, this.dummy.matrix); head.setMatrixAt(i, this.dummy.matrix);
       this.colliders.circle(x, z, 0.2);
     });
-    for (const m of [pole, head]) { m.instanceMatrix.needsUpdate = true; if (m.computeBoundingSphere) m.computeBoundingSphere(); m.castShadow = this.q.shadows; this.scene.add(m); }
+    for (const m of [pole, arm, head]) { m.instanceMatrix.needsUpdate = true; if (m.computeBoundingSphere) m.computeBoundingSphere(); m.castShadow = this.q.shadows; this.scene.add(m); }
 
+    // شجر بأكتر من كتلة ورق عشان يبان طبيعي
     const tn = this.treeSpots.length;
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.22, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshStandardMaterial({ color: '#5a3b24', roughness: 0.95 }), tn);
-    const leaf = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.5, 1).translate(0, 3.2, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, flatShading: true }), tn);
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.22, 3.0, 7).translate(0, 1.5, 0), new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.95 }), tn);
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85, flatShading: true });
+    const blob = (r, x, y, z, seed) => {
+      const g = new THREE.IcosahedronGeometry(r, 1);
+      const p = g.attributes.position, R = S.rngFrom(seed);
+      for (let k = 0; k < p.count; k++) { const f = 0.85 + R() * 0.3; p.setXYZ(k, p.getX(k) * f + x, p.getY(k) * f * 0.9 + y, p.getZ(k) * f + z); }
+      g.computeVertexNormals();
+      return new THREE.InstancedMesh(g, leafMat, tn);
+    };
+    const leaves = [blob(1.45, 0, 3.6, 0, 1), blob(1.05, 0.9, 3.1, 0.3, 2), blob(1.0, -0.7, 3.3, -0.6, 3), blob(0.9, 0.1, 4.6, -0.2, 4)];
     const col = new THREE.Color();
     this.treeSpots.forEach(([x, z, s], i) => {
-      this.dummy.position.set(x, T, z); this.dummy.rotation.set(0, i, 0); this.dummy.scale.setScalar(s); this.dummy.updateMatrix();
-      trunk.setMatrixAt(i, this.dummy.matrix); leaf.setMatrixAt(i, this.dummy.matrix);
-      col.setHSL(0.25 + S.hash2(i, 3) * 0.08, 0.5, 0.3 + S.hash2(i, 7) * 0.1); leaf.setColorAt(i, col);
+      this.dummy.position.set(x, T, z); this.dummy.rotation.set(0, i * 1.7, 0); this.dummy.scale.setScalar(s); this.dummy.updateMatrix();
+      trunk.setMatrixAt(i, this.dummy.matrix);
+      col.setHSL(0.24 + S.hash2(i, 3) * 0.08, 0.45 + S.hash2(i, 5) * 0.2, 0.22 + S.hash2(i, 7) * 0.1);
+      leaves.forEach((l, k) => { l.setMatrixAt(i, this.dummy.matrix); l.setColorAt(i, col.clone().offsetHSL(0, 0, (k - 1.5) * 0.02)); });
     });
-    for (const m of [trunk, leaf]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.computeBoundingSphere) m.computeBoundingSphere(); m.castShadow = this.q.shadows; this.scene.add(m); }
+    for (const m of [trunk, ...leaves]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.computeBoundingSphere) m.computeBoundingSphere(); m.castShadow = this.q.shadows; this.scene.add(m); }
+
+    // تكييفات على الواجهات
+    if (this.acSpots.length) {
+      const ac = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.55, 0.45), new THREE.MeshStandardMaterial({ color: '#d7d9db', roughness: 0.6, metalness: 0.2 }), this.acSpots.length);
+      const grill = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 14).rotateX(Math.PI / 2).translate(0.15, 0, 0.23), new THREE.MeshStandardMaterial({ color: '#555a5e', roughness: 0.7 }), this.acSpots.length);
+      this.acSpots.forEach(([x, y, z, ry], i) => {
+        this.dummy.position.set(x, y, z); this.dummy.rotation.set(0, ry, 0); this.dummy.scale.set(1, 1, 1); this.dummy.updateMatrix();
+        ac.setMatrixAt(i, this.dummy.matrix); grill.setMatrixAt(i, this.dummy.matrix);
+      });
+      for (const m of [ac, grill]) { m.instanceMatrix.needsUpdate = true; if (m.computeBoundingSphere) m.computeBoundingSphere(); m.castShadow = this.q.shadows; this.scene.add(m); }
+    }
   }
 
   // ---------- خريطة المدينة (للخريطة الصغيرة والكبيرة) ----------
@@ -716,6 +993,9 @@ export class City {
   update(dt, night, playerPos) {
     this.uNight.value = night;
     this.mats.light.emissiveIntensity = 0.3 + night * 2.2;
+    if (this.storeSignMat) this.storeSignMat.emissiveIntensity = 0.15 + night * 1.1;
+    const cyc = (performance.now() / 1000) % 24;
+    this.setTrafficPhase(cyc < 10 ? 0 : cyc < 12 ? 1 : cyc < 22 ? 2 : 3);
     if (this.signs) for (const s of this.signs) s.material.emissiveIntensity = 0.25 + night * 0.9;
     // أبواب البيوت
     let dirty = false;

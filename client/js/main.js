@@ -8,6 +8,7 @@ import { Net } from './net.js';
 import { buildVehicle, VehicleSim, poseVehicle, SEATS } from './vehicles.js';
 import { buildFurniture, FURN_SIZE } from './furniture.js';
 import * as sfx from './sfx.js';
+import { Graphics, loadAssets, ASSETS } from './graphics.js';
 
 const S = window.SHARED;
 const L = S.LAYOUT;
@@ -24,7 +25,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 
 const state = {
-  mode: 'loading', account: null, token: LS.get('dunya_token'), quality: LS.get('dunya_quality') || 'high',
+  mode: 'loading', account: null, token: LS.get('dunya_token'), quality: LS.get('dunya_quality') || (isTouch ? 'medium' : 'high'),
   inWorld: false, myId: 0, players: new Map(), serverOffset: 0, worldStart: Date.now(),
   chatChannel: 'local', chatFilter: 'all', emote: null, emoteT: 0, pendingCrystals: new Map(),
   kicked: false, reconnecting: false, zone: '',
@@ -53,7 +54,7 @@ const controls = new Controls(canvas, $('joystick'), $('knob'));
 const sens = Number(LS.get('dunya_sens'));
 if (sens) controls.lookSensitivity = sens / 1000;
 const net = new Net();
-let world = null, city = null;
+let world = null, city = null, gfx = null;
 
 // ================= استوديو الشخصية =================
 const studio = new THREE.Scene();
@@ -120,7 +121,13 @@ async function boot() {
   await new Promise(r => setTimeout(r, 50));
   world = new World(renderer, state.quality);
   city = new City(world);
+  gfx = new Graphics(renderer, world.scene, camera, world, Q);
   layoutStudio();
+  // موديلات حقيقية (لو موجودة في assets) بتتحمل في الخلفية
+  loadAssets().then(() => {
+    if (ASSETS.hdri) gfx.setHdri(ASSETS.hdri);
+    if (Object.keys(ASSETS.cars).length) { refreshVehicleMeshes(); toast('🚗 الموديلات الحقيقية اتحملت', 'xp'); }
+  }).catch(e => console.warn('assets', e));
   requestAnimationFrame(loop);
   await connectAndAuth();
 }
@@ -514,10 +521,26 @@ net.on('veh_fuel', (m) => {
   if (m.fuel <= 0) toast('⛽ البنزين خلص! روح لأقرب بنزينة', 'err');
 });
 net.on('veh_bought', (m) => { toast(`🎉 مبروك ${m.label}! العربية مستنياك قدام المعرض`, 'xp'); sfx.cash(); closeModal(); const o = state.vehicles.get(m.key); if (o) setGps(o.mesh.position.x, o.mesh.position.z, '🚗 عربيتك الجديدة'); });
+// لما الموديلات الحقيقية تتحمل نبدل كل العربيات اللي في الشارع
+function refreshVehicleMeshes() {
+  for (const o of state.vehicles.values()) {
+    const old = o.mesh, nm = buildVehicle(o.v.model, o.v.color);
+    nm.position.copy(old.position); nm.rotation.y = old.rotation.y; nm.visible = old.visible;
+    world.scene.remove(old); world.scene.add(nm); o.mesh = nm;
+    if (me && me.driving && me.driving.key === o.v.key) me.driving.mesh = nm;
+  }
+  for (const p of state.players.values()) {
+    if (!p.vehMesh || !p.flags.veh) continue;
+    world.scene.remove(p.vehMesh);
+    p.vehMesh = buildVehicle(p.flags.veh.model, p.flags.veh.color); p.vehMesh.userData.key = p.flags.veh.key;
+    world.scene.add(p.vehMesh);
+  }
+}
 function leaveVehicleLocal(silent) {
   if (!me || !me.driving) return;
   const d = me.driving;
   me.driving = null;
+  me.char.root.visible = true;
   $('vehHud').classList.add('hidden');
   updateWeaponBtn();
   if (!silent) {
@@ -1338,8 +1361,8 @@ function updateWalking(dt) {
   me.char.update(dt, anim, moving ? (inp.run ? S.WORLD.RUN_SPEED : S.WORLD.WALK_SPEED) : 0);
 }
 
-function seatWorld(x, y, z, ry, type, out) {
-  const s = SEATS[type];
+function seatWorld(x, y, z, ry, type, out, mesh) {
+  const s = (mesh && mesh.userData.seat) || SEATS[type];
   const c = Math.cos(ry), sn = Math.sin(ry);
   return out.set(x + s.x * c + s.z * sn, y + s.y, z - s.x * sn + s.z * c);
 }
@@ -1352,8 +1375,9 @@ function updateDriving(dt) {
   sim.update(dt, { throttle, steer: inp.x }, world);
   me.pos.set(sim.x, sim.y, sim.z);
   me.ry = sim.ry;
-  poseVehicle(d.mesh, sim.x, sim.y, sim.z, sim.ry, sim.speed, sim.pitch, sim.roll, dt);
-  seatWorld(sim.x, sim.y, sim.z, sim.ry, d.type, me.char.root.position);
+  poseVehicle(d.mesh, sim.x, sim.y, sim.z, sim.ry, sim.speed, sim.pitch, sim.roll, dt, sim.steer);
+  seatWorld(sim.x, sim.y, sim.z, sim.ry, d.type, me.char.root.position, d.mesh);
+  me.char.root.visible = !d.mesh.userData.hideDriver;
   me.char.root.rotation.y = sim.ry;
   me.anim = SEATS[d.type].anim;
   me.char.update(dt, me.anim, 0);
@@ -1412,7 +1436,8 @@ function updateOthers(dt) {
     if (p.vehMesh) {
       const type = p.vehMesh.userData.type;
       poseVehicle(p.vehMesh, p.pos.x, p.pos.y, p.pos.z, p.curRy, p.speed, 0, 0, dt);
-      seatWorld(p.pos.x, p.pos.y, p.pos.z, p.curRy, type, p.char.root.position);
+      seatWorld(p.pos.x, p.pos.y, p.pos.z, p.curRy, type, p.char.root.position, p.vehMesh);
+      if (p.vehMesh.userData.hideDriver) p.char.root.visible = false;
       p.char.root.rotation.y = p.curRy;
       p.char.update(dt, SEATS[type].anim, 0);
     } else {
@@ -1534,6 +1559,7 @@ function loop(t) {
     updateGps();
     world.update(dt, cycle, me.pos, camera);
     city.update(dt, world.night, me.pos);
+    gfx.update(dt, world.night);
     if (beacon && beacon.visible) beacon.material.opacity = 0.18 + Math.sin(t / 300) * 0.08;
     mapTimer += dt;
     if (mapTimer > 0.1) { mapTimer = 0; drawMinimap(); }
@@ -1555,14 +1581,16 @@ function loop(t) {
     camera.lookAt(camTarget);
     world.update(dt, cycle, camTarget, camera);
     city.update(dt, world.night, camTarget);
+    gfx.update(dt, world.night);
   }
-  renderer.render(world.scene, camera);
+  gfx.render();
 }
 
 window.addEventListener('resize', () => {
   const W = window.innerWidth, H = window.innerHeight;
   renderer.setSize(W, H);
   camera.aspect = W / H; camera.updateProjectionMatrix();
+  if (gfx) gfx.resize(W, H);
   layoutStudio();
 });
 

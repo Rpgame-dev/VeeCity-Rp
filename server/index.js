@@ -10,11 +10,13 @@ const { Game } = require('./game.js');
 const PORT = Number(process.env.PORT) || 3000;
 const CLIENT_DIR = path.join(__dirname, '..', 'client');
 const THREE_DIR = process.env.THREE_DIR || path.join(__dirname, '..', 'node_modules', 'three', 'build');
+const ADDONS_DIR = process.env.THREE_ADDONS_DIR || path.join(__dirname, '..', 'node_modules', 'three', 'examples', 'jsm');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.hdr': 'application/octet-stream', '.ktx2': 'image/ktx2',
 };
 
 function safeJoin(base, rel) {
@@ -29,7 +31,7 @@ function serveFile(res, file) {
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': st.size,
-      'Cache-Control': file.startsWith(THREE_DIR) ? 'public, max-age=604800' : 'no-cache',
+      'Cache-Control': file.startsWith(THREE_DIR) || file.startsWith(ADDONS_DIR) ? 'public, max-age=604800' : file.includes(path.sep + 'assets' + path.sep) ? 'public, max-age=86400' : 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
     });
@@ -44,6 +46,10 @@ const server = http.createServer((req, res) => {
   if (url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: true, online: game ? game.onlineCount() : 0, db: store.kind }));
+  }
+  if (url.startsWith('/vendor/three-addons/')) {
+    const f = safeJoin(ADDONS_DIR, url.slice('/vendor/three-addons/'.length));
+    return f ? serveFile(res, f) : (res.writeHead(403), res.end());
   }
   if (url.startsWith('/vendor/three/')) {
     const f = safeJoin(THREE_DIR, url.slice('/vendor/three/'.length));
