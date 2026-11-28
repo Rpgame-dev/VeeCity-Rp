@@ -1,14 +1,92 @@
 {
   "_شرح": "انسخ الملف ده باسم manifest.json وغيّر الأسماء حسب الملفات اللي نزلتها. أي عربية مش موجودة هنا هتفضل بالموديل المبني بالكود.",
   "cars": {
-    "sedan":     { "file": "cars/sedan.glb",     "length": 4.6, "rotateY": 0, "seat": [-0.36, 0.3, 0.0] },
-    "pickup":    { "file": "cars/pickup.glb",    "length": 5.3, "rotateY": 0 },
-    "suv":       { "file": "cars/suv.glb",       "length": 4.8, "rotateY": 0 },
-    "sport":     { "file": "cars/sport.glb",     "length": 4.4, "rotateY": 0 },
-    "supercar":  { "file": "cars/supercar.glb",  "length": 4.6, "rotateY": 0, "hideDriver": true },
-    "scooter":   { "file": "cars/scooter.glb",   "length": 1.8 },
-    "sportbike": { "file": "cars/sportbike.glb", "length": 2.1 },
-    "cruiser":   { "file": "cars/cruiser.glb",   "length": 2.4 }
+    "sedan": {
+      "file": "cars/sedan.glb",
+      "length": 4.6,
+      "rotateY": 0,
+      "seat": [
+        -0.36,
+        0.3,
+        0.0
+      ]
+    },
+    "pickup": {
+      "file": "cars/pickup.glb",
+      "length": 5.3,
+      "rotateY": 0
+    },
+    "suv": {
+      "file": "cars/suv.glb",
+      "length": 4.8,
+      "rotateY": 0
+    },
+    "sport": {
+      "file": "cars/sport.glb",
+      "length": 4.4,
+      "rotateY": 0
+    },
+    "supercar": {
+      "file": "cars/supercar.glb",
+      "length": 4.6,
+      "rotateY": 0,
+      "hideDriver": true
+    },
+    "scooter": {
+      "file": "cars/scooter.glb",
+      "length": 1.8
+    },
+    "sportbike": {
+      "file": "cars/sportbike.glb",
+      "length": 2.1
+    },
+    "cruiser": {
+      "file": "cars/cruiser.glb",
+      "length": 2.4
+    }
+  },
+  "characters": {
+    "male": {
+      "file": "characters/male.glb",
+      "height": 1.78,
+      "anims": [
+        "characters/idle.glb",
+        "characters/walk.glb",
+        "characters/run.glb",
+        {
+          "file": "characters/sit.glb",
+          "name": "sit"
+        },
+        {
+          "file": "characters/dance.glb",
+          "name": "dance"
+        }
+      ],
+      "materials": {
+        "top": "shirt|top",
+        "bottom": "pants|jeans",
+        "shoes": "shoes",
+        "hair": "hair",
+        "skin": "body|skin"
+      }
+    },
+    "female": {
+      "file": "characters/female.glb",
+      "height": 1.66,
+      "anims": [
+        "characters/idle.glb",
+        "characters/walk.glb",
+        "characters/run.glb",
+        {
+          "file": "characters/sit.glb",
+          "name": "sit"
+        },
+        {
+          "file": "characters/dance.glb",
+          "name": "dance"
+        }
+      ]
+    }
   },
   "hdri": "hdri/sky.hdr"
 }

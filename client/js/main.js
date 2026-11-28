@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { World, QUALITY } from './world.js';
 import { City } from './city.js';
-import { Character } from './character.js';
+import { Character, clothThumb } from './character.js';
 import { Controls } from './controls.js';
 import { Net } from './net.js';
 import { buildVehicle, VehicleSim, poseVehicle, SEATS } from './vehicles.js';
@@ -127,6 +127,11 @@ async function boot() {
   loadAssets().then(() => {
     if (ASSETS.hdri) gfx.setHdri(ASSETS.hdri);
     if (Object.keys(ASSETS.cars).length) { refreshVehicleMeshes(); toast('🚗 الموديلات الحقيقية اتحملت', 'xp'); }
+    if (Object.keys(ASSETS.characters).length) {
+      if (me) me.char.setAppearance(me.char.app);
+      for (const p of state.players.values()) p.char.setAppearance(p.char.app);
+      if (preview) preview.setAppearance(preview.app);
+    }
   }).catch(e => console.warn('assets', e));
   requestAnimationFrame(loop);
   await connectAndAuth();
@@ -330,6 +335,7 @@ net.on('welcome', (m) => {
   if (me) { if (me.driving) me.driving = null; me.char.dispose(); }
   Object.assign(state.me, m.me);
   state.rob = null; state.brokenHouse = null; state.action = null; cancelPlacing();
+  if (state.wardrobe) { state.wardrobe = null; document.body.classList.remove('wardrobe-open'); $('wardrobe').classList.add('hidden'); controls.enabled = true; }
 
   const char = new Character(m.you.character, { isSelf: true });
   char.setLevel(m.you.level);
@@ -463,6 +469,7 @@ net.on('money', (m) => {
   if (m.delta) { toast(`${m.delta > 0 ? '+' : ''}${fmt(m.delta).replace('$-', '-$')} ${m.reason || ''}`, m.delta > 0 ? 'xp' : ''); if (m.delta > 0) sfx.cash(); }
   if (before !== m.money) updateHud();
   refreshModalMoney();
+  if (state.wardrobe) $('wdMoney').textContent = fmt(state.me.money);
 });
 net.on('stats', (m) => { Object.assign(state.me, { money: m.money, hp: m.hp, hunger: m.hunger, thirst: m.thirst }); updateHud(); });
 net.on('inv', (m) => {
@@ -471,7 +478,7 @@ net.on('inv', (m) => {
 });
 net.on('toast', (m) => { toast(m.msg, m.kind === 'err' ? 'err' : m.kind === 'ok' ? 'xp' : ''); if (m.kind === 'err') sfx.error(); });
 net.on('ate', () => { sfx.eat(); state.emote = 'eat'; state.emoteT = 2.5; });
-net.on('cloth_ok', (m) => { state.me.clothes = m.clothes; sfx.cash(); if (state.mode === 'creator') { buildCreatorUI(); syncCreator(); setMsg($('charMsg'), '✅ اشتريتها! دوس "البس وارجع" عشان تلبسها', true); } });
+net.on('cloth_ok', (m) => { state.me.clothes = m.clothes; sfx.cash(); if (state.wardrobe) { wdMsg('✅ اشتريتها! دوس "تغيير" عشان تلبسها', true); renderWardrobe(); } if (state.mode === 'creator') { buildCreatorUI(); syncCreator(); setMsg($('charMsg'), '✅ اشتريتها! دوس "البس وارجع" عشان تلبسها', true); } });
 net.on('admin_state', (m) => { state.me.god = m.god; updateBadges(); });
 net.on('character_ok', (m) => { if (m.silent && state.account) { state.account = m.account; updateHud(); } });
 
@@ -655,7 +662,7 @@ $('btnChat').onclick = openChat; $('chatClose').onclick = closeChat; $('chatSend
 $('chatChannel').onclick = () => { state.chatChannel = state.chatChannel === 'local' ? 'global' : 'local'; $('chatChannel').textContent = state.chatChannel === 'local' ? '📍 قريب' : '🌍 عام'; $('chatInput').focus(); };
 $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } if (e.key === 'Escape') closeChat(); e.stopPropagation(); });
 
-net.on('error', (m) => { if (state.mode === 'world' || state.mode === 'creator') { if (state.mode === 'creator') setMsg($('charMsg'), m.msg); else toast(m.msg, 'err'); sfx.error(); if (m.code === 'act') { state.pendingAction = null; } } });
+net.on('error', (m) => { if (state.wardrobe) { wdMsg(m.msg); sfx.error(); return; } if (state.mode === 'world' || state.mode === 'creator') { if (state.mode === 'creator') setMsg($('charMsg'), m.msg); else toast(m.msg, 'err'); sfx.error(); if (m.code === 'act') { state.pendingAction = null; } } });
 net.on('kicked', (m) => { state.kicked = true; overlay(m.msg || 'اتطردت من السيرفر', false, true); });
 net.on('logged_out', () => {});
 net.on('_close', () => {
@@ -702,6 +709,7 @@ $('minimap').onclick = () => openMap();
 $('gpsClose').onclick = () => clearGps();
 window.addEventListener('keydown', (e) => {
   if (state.mode !== 'world' || e.target.tagName === 'INPUT') return;
+  if (state.wardrobe) { if (e.code === 'Escape') closeWardrobe(false); return; }
   if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
   if (e.code === 'KeyE') { const b = document.querySelector('#ctxActions .ctx-btn'); if (b) b.click(); }
   if (e.code === 'KeyF') { firing = true; fire(); }
@@ -754,6 +762,7 @@ $('btnMenu').onclick = () => $('menuModal').classList.remove('hidden');
   $('btnSound').onclick = () => { soundOn = !soundOn; sfx.setSound(soundOn); LS.set('dunya_sound', soundOn ? '1' : '0'); $('btnSound').textContent = soundOn ? '🔊 الصوت: شغال' : '🔇 الصوت: مقفول'; };
 }
 $('btnEditChar').onclick = () => { $('menuModal').classList.add('hidden'); openCreator('edit'); };
+$('btnWardrobe').onclick = () => { $('menuModal').classList.add('hidden'); openWardrobe(null); };
 $('btnFullscreen').onclick = () => {
   const e = document.documentElement;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -878,7 +887,7 @@ function openShop(id) {
   const def = L.shops.find(s => s.id === id);
   if (!def) return;
   const type = def.type;
-  if (type === 'clothing') return openCreator('shop', id);
+  if (type === 'clothing') return openWardrobe(id);
   openModal(`${def.icon} ${def.label}`, (body) => {
     const grid = el('div', 'items');
     if (type === 'weapons') {
@@ -1098,6 +1107,116 @@ function openAdmin() {
     }
   }, [{ id: 'me', label: '⚡ أوامر' }, { id: 'players', label: '👥 اللاعيبة' }]);
 }
+
+// ================= الدولاب / محل اللبس =================
+const WD_TABS = [{ id: 'top', label: '👕 فوق' }, { id: 'bottom', label: '👖 تحت' }, { id: 'shoes', label: '👟 جزم' }, { id: 'hat', label: '🧢 راس' }, { id: 'glasses', label: '🕶️ نضارة' }, { id: 'extra', label: '🎒 إضافات' }];
+function wdMsg(t, ok) { setMsg($('wdMsg'), t, ok); }
+function openWardrobe(shopId) {
+  if (!me || me.driving || state.me.downUntil > now()) return;
+  closeModal();
+  state.wardrobe = { shop: shopId, slot: 'top', sel: null, draft: Object.assign({}, S.DEFAULT_CHARACTER, state.account.character) };
+  // الشخصية تبص للكاميرا (بعيد عن الحيطة لو جوه المحل)
+  if (shopId) { const def = L.shops.find(x => x.id === shopId); if (def) me.ry = def.theta + Math.PI; }
+  document.body.classList.add('wardrobe-open');
+  $('wardrobe').classList.remove('hidden');
+  $('wdTitle').textContent = shopId ? '👕 محل اللبس' : '🧥 دولابي';
+  $('wdBuy').classList.toggle('hidden', !shopId);
+  controls.enabled = false;
+  cancelPlacing();
+  wdMsg(shopId ? 'اختار القطعة وشوفها عليك، وبعدين اشتريها 🛍️' : 'البس من الحاجات اللي عندك. عشان تشتري جديد روح محل اللبس 👕', true);
+  renderWardrobe();
+}
+function closeWardrobe(save) {
+  if (!state.wardrobe) return;
+  const w = state.wardrobe;
+  state.wardrobe = null;
+  document.body.classList.remove('wardrobe-open');
+  $('wardrobe').classList.add('hidden');
+  controls.enabled = true;
+  if (!save) me.char.setAppearance(state.account.character);
+  camTarget.copy(me.pos).y += 1.5;
+  controls.yaw = me.ry + Math.PI;
+  return w;
+}
+function renderWardrobe() {
+  const w = state.wardrobe;
+  if (!w) return;
+  $('wdMoney').textContent = fmt(state.me.money);
+  const tabs = $('wdTabs'); tabs.innerHTML = '';
+  for (const t of WD_TABS) {
+    const b = el('button', t.id === w.slot ? 'active' : '', t.label); b.type = 'button';
+    b.onclick = () => { w.slot = t.id; w.sel = null; renderWardrobe(); };
+    tabs.appendChild(b);
+  }
+  const slotDef = S.SLOTS.find(x => x.id === w.slot);
+  const colorKey = slotDef.color;
+  const grid = $('wdGrid'); grid.innerHTML = '';
+  const female = w.draft.body === 'female';
+  for (const id of S.clothesFor(w.slot)) {
+    const c = S.CLOTHES[id];
+    if (c.female && !female) continue;
+    const owned = owns(id), wearing = w.draft[w.slot] === id, saved = state.account.character[w.slot] === id;
+    const card = el('div', 'wd-card' + (w.sel === id ? ' sel' : '') + (wearing ? ' wearing' : ''));
+    const img = document.createElement('img'); img.alt = c.label; img.loading = 'lazy';
+    img.src = clothThumb(id, colorKey ? { [colorKey]: w.draft[colorKey] } : {}) || 'icon.svg';
+    card.append(img, el('div', 'nm', c.label));
+    const row = el('div', 'wd-row');
+    if (!owned) {
+      row.appendChild(el('span', 'pr', '🪙 ' + c.price));
+      const b = el('button', w.shop ? 'b-buy' : 'b-lock', w.shop ? 'شراء' : '🔒'); b.type = 'button';
+      b.onclick = (e) => { e.stopPropagation(); if (w.shop) net.send({ t: 'buy', shop: w.shop, item: id }); else wdMsg('القطعة دي في محل اللبس 👕'); };
+      row.appendChild(b);
+    } else {
+      const b = el('button', wearing ? 'b-on' : 'b-wear', wearing ? (saved ? 'لابسه' : 'متجرّب') : 'البس'); b.type = 'button';
+      b.onclick = (e) => { e.stopPropagation(); tryOn(id); };
+      row.appendChild(b);
+    }
+    card.appendChild(row);
+    card.onclick = () => tryOn(id);
+    grid.appendChild(card);
+  }
+  const cols = $('wdColors'); cols.innerHTML = '';
+  if (colorKey) for (const col of S.PALETTES.cloth) {
+    const b = el('button', 'swatch sm' + (w.draft[colorKey] === col ? ' active' : '')); b.type = 'button'; b.style.background = col;
+    b.onclick = () => { w.draft[colorKey] = col; me.char.setAppearance(w.draft); renderWardrobe(); };
+    cols.appendChild(b);
+  }
+  const locked = S.SLOTS.map(x => w.draft[x.id]).filter(id => !owns(id));
+  $('wdBuy').disabled = !locked.length;
+  $('wdBuy').textContent = locked.length ? `شراء (${fmt(locked.reduce((n, id) => n + S.CLOTHES[id].price, 0))})` : 'شراء';
+}
+function tryOn(id) {
+  const w = state.wardrobe;
+  w.sel = id; w.draft[w.slot] = id;
+  if (S.CLOTHES[id].slot === 'top' && (id === 'dress' || id === 'floral') && w.draft.bottom === 'jeans') w.draft.bottom = 'shorts';
+  me.char.setAppearance(w.draft);
+  state.emote = null;
+  renderWardrobe();
+}
+$('wdBuy').onclick = () => {
+  const w = state.wardrobe; if (!w || !w.shop) return;
+  const locked = S.SLOTS.map(x => w.draft[x.id]).filter(id => !owns(id));
+  for (const id of locked) net.send({ t: 'buy', shop: w.shop, item: id });
+};
+$('wdApply').onclick = async () => {
+  const w = state.wardrobe; if (!w) return;
+  if (S.SLOTS.some(x => !owns(w.draft[x.id]))) return wdMsg('فيه حاجة لابسها ولسه مش مشتريها 🔒 اشتريها الأول');
+  try {
+    const r = await net.request({ t: 'saveCharacter', character: w.draft }, ['character_ok']);
+    if (r.t === 'error') return wdMsg(r.msg);
+    state.account = r.account;
+    closeWardrobe(true);
+    me.char.setAppearance(r.account.character);
+    updateHud();
+    toast('✅ لبسك الجديد اتحفظ', 'xp');
+  } catch (e) { wdMsg('مشكلة في الاتصال، جرب تاني'); }
+};
+$('wdExit').onclick = () => closeWardrobe(false);
+// لف الشخصية بالسحب
+let wdDrag = null;
+canvas.addEventListener('pointerdown', (e) => { if (state.wardrobe) wdDrag = e.clientX; });
+window.addEventListener('pointermove', (e) => { if (state.wardrobe && wdDrag !== null) { me.ry += (e.clientX - wdDrag) * 0.012; wdDrag = e.clientX; } });
+window.addEventListener('pointerup', () => { wdDrag = null; });
 
 // ================= الأكشن اللي بياخد وقت =================
 function startAction(kind, target, minutes) {
@@ -1390,6 +1509,11 @@ function updateDriving(dt) {
 }
 
 function updateMe(dt) {
+  if (state.wardrobe) {
+    me.char.root.position.copy(me.pos); me.char.root.rotation.y = me.ry;
+    me.char.update(dt, 'pose', 0); me.anim = 'idle';
+    return;
+  }
   if (me.driving) updateDriving(dt); else updateWalking(dt);
   if (firing && state.flags.weapon === 'rifle') fire();
   const p = me.pos;
@@ -1451,6 +1575,18 @@ function updateOthers(dt) {
 
 let indoors = null;
 function updateCamera(dt) {
+  if (state.wardrobe) {
+    const f = { x: Math.sin(me.ry), z: Math.cos(me.ry) };
+    const portrait = window.innerHeight > window.innerWidth;
+    const dist = portrait ? 4.6 : 3.3;
+    tmpV.set(me.pos.x + f.x * dist, me.pos.y + 1.2, me.pos.z + f.z * dist);
+    camera.position.lerp(tmpV, 1 - Math.exp(-dt * 6));
+    const rx = f.z, rz = -f.x; // يمين الكاميرا
+    camTarget.set(me.pos.x + (portrait ? 0 : rx * 0.85), me.pos.y + (portrait ? 0.35 : 1.0), me.pos.z + (portrait ? 0 : rz * 0.85));
+    camera.lookAt(camTarget);
+    if (indoors) { indoors = null; city.setRoofsVisible(true); }
+    return;
+  }
   const sitting = me.anim === 'sit' || me.anim === 'down';
   const drive = me.driving;
   tmpV.set(me.pos.x, me.pos.y + (drive ? 1.7 : sitting || me.anim === 'swim' ? 1.0 : 1.55), me.pos.z);

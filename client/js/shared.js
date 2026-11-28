@@ -36,7 +36,7 @@
     // فوق
     tshirt: { slot: 'top', label: 'تيشيرت', price: 0 },
     tank: { slot: 'top', label: 'كت', price: 0 },
-    dress: { slot: 'top', label: 'فستان', price: 0 },
+    dress: { slot: 'top', label: 'فستان', price: 0, female: true },
     shirt: { slot: 'top', label: 'قميص', price: 250 },
     hoodie: { slot: 'top', label: 'هودي', price: 400 },
     vest: { slot: 'top', label: 'صديري منفوخ', price: 500 },
@@ -44,12 +44,20 @@
     puffer: { slot: 'top', label: 'جاكيت منفوخ', price: 1000 },
     leather: { slot: 'top', label: 'جاكيت جلد', price: 1500 },
     coat: { slot: 'top', label: 'بالطو طويل', price: 1800 },
+    varsity: { slot: 'top', label: 'جاكيت فارسيتي', price: 900 },
+    denim: { slot: 'top', label: 'جاكيت جينز', price: 800 },
+    cardigan: { slot: 'top', label: 'كارديجان', price: 600 },
+    bomber: { slot: 'top', label: 'جاكيت بومبر', price: 850 },
+    camo: { slot: 'top', label: 'جاكيت مموه', price: 750 },
+    floral: { slot: 'top', label: 'فستان مشجر', price: 650, female: true },
     suit: { slot: 'top', label: 'بدلة', price: 2500 },
     // تحت
     jeans: { slot: 'bottom', label: 'جينز', price: 0 },
     pants: { slot: 'bottom', label: 'بنطلون', price: 0 },
     shorts: { slot: 'bottom', label: 'شورت', price: 0 },
-    skirt: { slot: 'bottom', label: 'جيبة', price: 0 },
+    skirt: { slot: 'bottom', label: 'جيبة', price: 0, female: true },
+    skinny: { slot: 'bottom', label: 'جينز ضيق', price: 350 },
+    pleated: { slot: 'bottom', label: 'تنورة كاروهات', price: 450, female: true },
     joggers: { slot: 'bottom', label: 'ترينج', price: 300 },
     cargo: { slot: 'bottom', label: 'كارجو', price: 400 },
     // جزم
@@ -57,6 +65,8 @@
     sandals: { slot: 'shoes', label: 'صندل', price: 100 },
     boots: { slot: 'shoes', label: 'بوت', price: 500 },
     formal: { slot: 'shoes', label: 'جزمة كلاسيك', price: 700 },
+    hightops: { slot: 'shoes', label: 'كوتشي عالي', price: 550 },
+    ankleboots: { slot: 'shoes', label: 'بوت نص رقبة', price: 650, female: true },
     // راس
     nohat: { slot: 'hat', label: 'من غير', price: 0 },
     cap: { slot: 'hat', label: 'كاب', price: 150 },
@@ -75,6 +85,7 @@
     scarf: { slot: 'extra', label: 'كوفية', price: 350 },
     watch: { slot: 'extra', label: 'ساعة', price: 600 },
     chain: { slot: 'extra', label: 'سلسلة دهب', price: 2000 },
+    handbag: { slot: 'extra', label: 'شنطة إيد', price: 700, female: true },
   };
   const SLOTS = [
     { id: 'top', label: 'اللبس الفوقاني', color: 'topColor' },

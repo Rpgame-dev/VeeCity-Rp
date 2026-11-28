@@ -67,6 +67,28 @@
 
 > أي عربية مش موجودة في `manifest.json` بتفضل بالموديل المبني بالكود، فمش لازم تنزّل كله مرة واحدة.
 
+### 🧍 شخصيات بشرية حقيقية (اختياري — عشان تبقى زي الصور بالظبط)
+الشخصيات المبنية بالكود (وش، عينين بترمش، شعر، لبس قماش) شكلها كويس، بس عشان تبقى **بشر حقيقيين** زي صور الألعاب لازم موديل **glb** فيه هيكل عظمي وحركات:
+
+1. **الموديل:** من [mixamo.com](https://www.mixamo.com) (مجاني بحساب Adobe) اختار شخصية ولد وشخصية بنت ← **Download** بصيغة **FBX** و **T-Pose**
+   - أو من [readyplayer.me](https://readyplayer.me) أو Sketchfab (فلتر **Rigged** + **Downloadable**) بصيغة glb على طول
+2. **الحركات:** من Mixamo نزّل لنفس الشخصية: **Idle** و **Walking** و **Running** و **Sitting** و **Dancing** (اختار **Without Skin** و **In Place** ✅)
+3. **حوّل لـ glb:** افتح [Blender](https://www.blender.org) ← Import FBX ← Export **glTF Binary (.glb)** (أو أي موقع تحويل FBX→GLB)
+4. **حط الملفات:**
+   ```
+   client/assets/characters/male.glb
+   client/assets/characters/female.glb
+   client/assets/characters/idle.glb   walk.glb   run.glb   sit.glb   dance.glb
+   ```
+5. **في `manifest.json`** ضيف جزء `"characters"` (شوف `manifest.example.json`):
+   - `male` / `female`: الموديل حسب نوع الشخصية اللي اللاعب اختارها
+   - `height`: الطول بالمتر (اللعبة بتظبط الحجم لوحدها)
+   - `anims`: ملفات الحركات. لو اسم الحركة جوه الملف فيه idle / walk / run / sit / dance بتتعرف لوحدها، ولو لأ اكتب `{"file": "...", "name": "walk"}`
+   - `materials` (اختياري): أسماء الخامات في الموديل عشان ألوان اللبس اللي اللاعب بيختارها تتطبق عليها (`top` فوق، `bottom` تحت، `shoes`، `hair`، `skin`)
+   - السلاح بيتمسك في عضمة الإيد اليمين لوحده (أسماء Mixamo بتتعرف أوتوماتيك)
+
+> ملاحظة: مع الموديل الحقيقي ألوان اللبس بتتغير، لكن قطع اللبس الـ 3D الإضافية (جاكيت، كاب، شنطة…) بتفضل للموديل المبني بالكود. خلي الموديل أقل من **5 ميجا**.
+
 ---
 
 ## 🔐 حماية بيانات اللاعيبة

@@ -146,6 +146,23 @@
     <div id="keysHint" class="glass">WASD حركة • Shift جري • Space نط/فرامل • E تفاعل • F ضرب نار • Q سلاح • I الشنطة • M الخريطة • Enter شات</div>
   </div>
 
+  <!-- الدولاب / محل اللبس (جوه العالم) -->
+  <div id="wardrobe" class="hidden">
+    <div class="wd-panel glass">
+      <div class="wd-head"><span id="wdTitle">👕 محل اللبس</span><span id="wdMoney" class="money-chip"></span></div>
+      <div id="wdTabs" class="wd-tabs"></div>
+      <div id="wdGrid" class="wd-grid"></div>
+      <div id="wdColors" class="swatches wd-colors"></div>
+      <div id="wdMsg" class="msg"></div>
+      <div class="wd-actions">
+        <button id="wdBuy" class="wd-btn buy" type="button">شراء</button>
+        <button id="wdApply" class="wd-btn apply" type="button">تغيير</button>
+        <button id="wdExit" class="wd-btn exit" type="button">خروج</button>
+      </div>
+    </div>
+    <div class="wd-hint">👆 اسحب عشان تلف الشخصية</div>
+  </div>
+
   <!-- مودال عام (محلات، شنطة، خريطة، أدمن...) -->
   <div id="gModal" class="modal hidden">
     <div class="modal-card glass wide">
@@ -168,7 +185,8 @@
         <input id="sensRange" type="range" min="2" max="12" step="0.5" value="5.5">
       </div>
       <div class="menu-buttons">
-        <button id="btnEditChar" class="btn" type="button">👕 تعديل الشخصية</button>
+        <button id="btnWardrobe" class="btn" type="button">🧥 دولابي (البس من لبسك)</button>
+        <button id="btnEditChar" class="btn" type="button">👤 تعديل الشكل والاسم</button>
         <button id="btnSound" class="btn" type="button">🔊 الصوت: شغال</button>
         <button id="btnFullscreen" class="btn" type="button">⛶ ملء الشاشة</button>
         <button id="btnLogout" class="btn danger" type="button">🚪 تسجيل خروج</button>

@@ -73,7 +73,7 @@ export class Graphics {
 
 // ======================= موديلات حقيقية (اختياري) =======================
 // بيقرا client/assets/manifest.json لو موجود. لو مش موجود اللعبة بتستخدم الموديلات المبنية بالكود.
-export const ASSETS = { cars: {}, ready: false };
+export const ASSETS = { cars: {}, characters: {}, ready: false };
 
 export async function loadAssets(onProgress) {
   let manifest;
@@ -93,6 +93,21 @@ export async function loadAssets(onProgress) {
         resolve();
       }, undefined, (err) => { console.warn('model failed', cfg.file, err); resolve(); });
     }));
+  }
+  // شخصيات بشرية حقيقية (glb فيه هيكل عظمي + حركات)
+  for (const [body, cfg0] of Object.entries(manifest.characters || {})) {
+    const cfg = typeof cfg0 === 'string' ? { file: cfg0 } : cfg0;
+    jobs.push((async () => {
+      try {
+        const gltf = await loader.loadAsync('assets/' + cfg.file);
+        const clips = [...gltf.animations];
+        for (const f of cfg.anims || []) {
+          try { const ag = await loader.loadAsync('assets/' + (typeof f === 'string' ? f : f.file)); ag.animations.forEach((c, i) => { if (typeof f === 'object' && f.name) c.name = f.name + (i ? i : ''); else if (!/idle|walk|run|jump|dance|sit|wave|swim|die|down|drive/i.test(c.name)) c.name = f; clips.push(c); }); } catch (e) { console.warn('anim failed', f); }
+        }
+        ASSETS.characters[body] = prepareCharacter(gltf.scene, clips, cfg);
+        if (onProgress) onProgress(body);
+      } catch (e) { console.warn('character failed', cfg.file, e); }
+    })());
   }
   if (manifest.hdri) {
     jobs.push(new Promise((resolve) => {
@@ -139,3 +154,18 @@ export function cloneCar(model, color) {
   return { group: g, wheels, cfg: a.cfg };
 }
 function isAncestor(a, b) { let p = b.parent; while (p) { if (p === a) return true; p = p.parent; } return false; }
+
+function prepareCharacter(root, animations, cfg) {
+  const holder = new THREE.Group();
+  root.rotation.y = (cfg.rotateY || 0) * Math.PI / 180;
+  holder.add(root);
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder);
+  const size = box.getSize(new THREE.Vector3());
+  const s = (cfg.height || 1.75) / Math.max(size.y, 0.001);
+  root.scale.multiplyScalar(s);
+  holder.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(holder);
+  root.position.y -= b2.min.y;
+  return { template: holder, animations, cfg };
+}

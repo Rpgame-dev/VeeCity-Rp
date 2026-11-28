@@ -245,3 +245,45 @@ body:not(.desktop) #keysHint { display: none; }
 .inline { display: flex; gap: 6px; align-items: center; }
 .inline input { padding: 7px 10px; font-size: 14px; }
 .swatch.sm { width: 24px; height: 24px; }
+
+/* ---------- الدولاب / محل اللبس ---------- */
+#wardrobe { position: fixed; inset: 0; z-index: 15; pointer-events: none; }
+.wd-panel { pointer-events: auto; position: absolute; top: 10px; bottom: 10px; right: calc(10px + var(--safe-r)); width: min(470px, 48vw); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: rgba(22, 26, 40, 0.78); }
+.wd-head { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 20px; }
+.wd-tabs { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; }
+.wd-tabs button { flex: 0 0 auto; border: 0; border-radius: 14px; padding: 8px 12px; font: 800 14px var(--font); color: #cfd6ea; background: rgba(255, 255, 255, 0.06); cursor: pointer; }
+.wd-tabs button.active { background: linear-gradient(135deg, #8b5cf6, #5b8cff); color: #fff; box-shadow: 0 4px 14px rgba(139, 92, 246, 0.45); }
+.wd-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: start; -webkit-overflow-scrolling: touch; }
+.wd-card { position: relative; background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03)); border: 2px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 6px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.wd-card.sel { border-color: #8b7bff; box-shadow: 0 0 0 2px rgba(139, 123, 255, 0.35); }
+.wd-card.wearing::after { content: '✓'; position: absolute; top: 6px; left: 8px; background: #2ecc71; color: #fff; border-radius: 50%; width: 22px; height: 22px; font-size: 13px; display: flex; align-items: center; justify-content: center; font-weight: 900; }
+.wd-card img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 10px; background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0)); }
+.wd-card .nm { font-weight: 800; font-size: 13px; text-align: center; }
+.wd-row { display: flex; gap: 4px; width: 100%; }
+.wd-row .pr { flex: 1; background: rgba(0, 0, 0, 0.35); border-radius: 10px; padding: 4px 6px; font-weight: 900; font-size: 12px; color: #ffd34d; direction: ltr; text-align: center; }
+.wd-row button { flex: 1.2; border: 0; border-radius: 10px; padding: 5px 4px; font: 800 12px var(--font); color: #fff; cursor: pointer; }
+.wd-row .b-buy { background: #8b5cf6; }
+.wd-row .b-wear { background: #2ecc71; }
+.wd-row .b-on { background: #9a7a3a; }
+.wd-row .b-lock { background: #555b66; }
+.wd-colors { padding: 2px 0; flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; margin-top: 0; }
+.wd-colors .swatch { flex-shrink: 0; }
+#wdMsg { min-height: 0; margin-top: 0; font-size: 12.5px; }
+.wd-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wd-btn { border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(10, 14, 26, 0.7); border-radius: 16px; padding: 12px 6px; font: 900 18px var(--font); cursor: pointer; }
+.wd-btn.buy { color: #ffd34d; }
+.wd-btn.apply { color: #5ee7ff; }
+.wd-btn.exit { color: #ff5d6c; }
+.wd-btn:disabled { opacity: 0.4; }
+.wd-hint { position: absolute; bottom: 16px; left: 25%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.4); padding: 6px 14px; border-radius: 99px; font-size: 13px; }
+body.wardrobe-open #hud { display: none !important; }
+@media (orientation: portrait) {
+  .wd-panel { top: auto; height: 58vh; width: auto; left: 8px; right: 8px; bottom: 8px; }
+  .wd-hint { top: 12px; bottom: auto; left: 50%; }
+}
+@media (max-height: 560px) {
+  .wd-grid { grid-template-columns: repeat(4, 1fr); }
+  .wd-panel { gap: 5px; padding: 9px; }
+  .wd-btn { padding: 8px 4px; font-size: 15px; }
+  .wd-head { font-size: 16px; }
+}
